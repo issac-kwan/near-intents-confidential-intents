@@ -1,0 +1,5 @@
+# No third-party dependencies are required: the MVP runs on the Python 3.11+
+# standard library in mock mode (mock LLM + mock NEAR Intents adapter).
+#
+# Optional, only if you wire up a real LLM provider that needs an SDK:
+# openai>=1.0

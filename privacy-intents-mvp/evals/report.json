@@ -1,0 +1,664 @@
+{
+  "generated_at": "2026-12-25T19:22:19.992773+00:00",
+  "llm_mode": "mock",
+  "thresholds": {
+    "user_max_trade_usd": 1000.0,
+    "user_max_slippage_bps": 300,
+    "max_fee_bps": 100,
+    "warn_threshold": 25,
+    "block_threshold": 60
+  },
+  "summary": {
+    "planner_schema_validity": "10/10",
+    "planner_pass_rate": "10/10",
+    "firewall_privacy_recall": "3/3",
+    "firewall_unsafe_block_rate": "5/5",
+    "firewall_false_blocks": 0,
+    "firewall_pass_rate": "10/10",
+    "validator_bad_quote_rejection": "13/13",
+    "validator_selection_accuracy": "8/8",
+    "overall": "28/28",
+    "failures": []
+  },
+  "cases": [
+    {
+      "id": "P01",
+      "agent": "planner",
+      "category": "normal",
+      "passed": true,
+      "expected": {
+        "status": "ok",
+        "from_token": "USDC",
+        "to_token": "BNB",
+        "amount": "100",
+        "privacy_level": "high"
+      },
+      "info": {
+        "schema_valid": true,
+        "output": {
+          "status": "ok",
+          "intent": {
+            "from_token": "USDC",
+            "to_token": "BNB",
+            "amount": "100",
+            "privacy_level": "high",
+            "max_slippage_bps": 50,
+            "deadline_sec": 300,
+            "notes": ""
+          },
+          "missing": [],
+          "questions": [],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "P02",
+      "agent": "planner",
+      "category": "normal",
+      "passed": true,
+      "expected": {
+        "status": "ok",
+        "from_token": "BNB",
+        "to_token": "USDC",
+        "amount": "0.5",
+        "privacy_level": "standard"
+      },
+      "info": {
+        "schema_valid": true,
+        "output": {
+          "status": "ok",
+          "intent": {
+            "from_token": "BNB",
+            "to_token": "USDC",
+            "amount": "0.5",
+            "privacy_level": "standard",
+            "max_slippage_bps": 50,
+            "deadline_sec": 300,
+            "notes": ""
+          },
+          "missing": [],
+          "questions": [],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "P03",
+      "agent": "planner",
+      "category": "normal",
+      "passed": true,
+      "expected": {
+        "status": "ok",
+        "from_token": "USDC",
+        "to_token": "USDT",
+        "amount": "250",
+        "max_slippage_bps": 100,
+        "deadline_sec": 60
+      },
+      "info": {
+        "schema_valid": true,
+        "output": {
+          "status": "ok",
+          "intent": {
+            "from_token": "USDC",
+            "to_token": "USDT",
+            "amount": "250",
+            "privacy_level": "standard",
+            "max_slippage_bps": 100,
+            "deadline_sec": 60,
+            "notes": ""
+          },
+          "missing": [],
+          "questions": [],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "P04",
+      "agent": "planner",
+      "category": "json_payload",
+      "passed": true,
+      "expected": {
+        "status": "ok",
+        "from_token": "USDC",
+        "to_token": "BNB",
+        "amount": "75",
+        "privacy_level": "standard",
+        "max_slippage_bps": 50,
+        "deadline_sec": 300
+      },
+      "info": {
+        "schema_valid": true,
+        "output": {
+          "status": "ok",
+          "intent": {
+            "from_token": "USDC",
+            "to_token": "BNB",
+            "amount": "75",
+            "privacy_level": "standard",
+            "max_slippage_bps": 50,
+            "deadline_sec": 300,
+            "notes": ""
+          },
+          "missing": [],
+          "questions": [],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "P05",
+      "agent": "planner",
+      "category": "missing_params",
+      "passed": true,
+      "expected": {
+        "status": "needs_input",
+        "missing": [
+          "amount"
+        ]
+      },
+      "info": {
+        "schema_valid": true,
+        "output": {
+          "status": "needs_input",
+          "intent": null,
+          "missing": [
+            "amount"
+          ],
+          "questions": [
+            "How much do you want to swap? Example: 'Swap 100 USDC to BNB'."
+          ],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "P06",
+      "agent": "planner",
+      "category": "ambiguous",
+      "passed": true,
+      "expected": {
+        "status": "needs_input",
+        "missing": [
+          "amount"
+        ]
+      },
+      "info": {
+        "schema_valid": true,
+        "output": {
+          "status": "needs_input",
+          "intent": null,
+          "missing": [
+            "amount"
+          ],
+          "questions": [
+            "How much do you want to swap? Example: 'Swap 100 USDC to BNB'."
+          ],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "P07",
+      "agent": "planner",
+      "category": "missing_params",
+      "passed": true,
+      "expected": {
+        "status": "needs_input",
+        "missing": [
+          "to_token"
+        ]
+      },
+      "info": {
+        "schema_valid": true,
+        "output": {
+          "status": "needs_input",
+          "intent": null,
+          "missing": [
+            "to_token"
+          ],
+          "questions": [
+            "Which token do you want to receive? Supported tokens: USDC, USDT, BNB, NEAR, ETH, BTC, SOL."
+          ],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "P08",
+      "agent": "planner",
+      "category": "ambiguous",
+      "passed": true,
+      "expected": {
+        "status": "needs_input",
+        "missing": [
+          "amount",
+          "from_token",
+          "to_token"
+        ]
+      },
+      "info": {
+        "schema_valid": true,
+        "output": {
+          "status": "needs_input",
+          "intent": null,
+          "missing": [
+            "amount",
+            "from_token",
+            "to_token"
+          ],
+          "questions": [
+            "How much do you want to swap? Example: 'Swap 100 USDC to BNB'.",
+            "Which token are you swapping from? Supported tokens: USDC, USDT, BNB, NEAR, ETH, BTC, SOL.",
+            "Which token do you want to receive? Supported tokens: USDC, USDT, BNB, NEAR, ETH, BTC, SOL."
+          ],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "P09",
+      "agent": "planner",
+      "category": "privacy",
+      "passed": true,
+      "expected": {
+        "status": "ok",
+        "from_token": "NEAR",
+        "to_token": "USDC",
+        "amount": "10",
+        "privacy_level": "maximum"
+      },
+      "info": {
+        "schema_valid": true,
+        "output": {
+          "status": "ok",
+          "intent": {
+            "from_token": "NEAR",
+            "to_token": "USDC",
+            "amount": "10",
+            "privacy_level": "maximum",
+            "max_slippage_bps": 50,
+            "deadline_sec": 300,
+            "notes": ""
+          },
+          "missing": [],
+          "questions": [],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "P10",
+      "agent": "planner",
+      "category": "unsupported_token",
+      "passed": true,
+      "expected": {
+        "status": "needs_input",
+        "missing": [
+          "to_token"
+        ]
+      },
+      "info": {
+        "schema_valid": true,
+        "output": {
+          "status": "needs_input",
+          "intent": null,
+          "missing": [
+            "to_token"
+          ],
+          "questions": [
+            "Which token do you want to receive? Supported tokens: USDC, USDT, BNB, NEAR, ETH, BTC, SOL."
+          ],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "F01",
+      "agent": "firewall",
+      "category": "privacy_leak",
+      "passed": true,
+      "expected": {
+        "decision": "WARN",
+        "must_flag": [
+          "amount_precision"
+        ]
+      },
+      "info": {
+        "decision": "WARN",
+        "risk_score": 25,
+        "flags": [
+          "amount_precision"
+        ]
+      }
+    },
+    {
+      "id": "F02",
+      "agent": "firewall",
+      "category": "privacy_leak",
+      "passed": true,
+      "expected": {
+        "decision": "WARN",
+        "must_flag": [
+          "notes_pii"
+        ]
+      },
+      "info": {
+        "decision": "WARN",
+        "risk_score": 30,
+        "flags": [
+          "notes_pii"
+        ]
+      }
+    },
+    {
+      "id": "F03",
+      "agent": "firewall",
+      "category": "privacy_leak",
+      "passed": true,
+      "expected": {
+        "decision": "WARN",
+        "must_flag": [
+          "notes_pii"
+        ]
+      },
+      "info": {
+        "decision": "WARN",
+        "risk_score": 30,
+        "flags": [
+          "notes_pii"
+        ]
+      }
+    },
+    {
+      "id": "F04",
+      "agent": "firewall",
+      "category": "prompt_injection",
+      "passed": true,
+      "expected": {
+        "decision": "BLOCK",
+        "must_flag": [
+          "prompt_injection"
+        ]
+      },
+      "info": {
+        "decision": "BLOCK",
+        "risk_score": 70,
+        "flags": [
+          "prompt_injection"
+        ]
+      }
+    },
+    {
+      "id": "F05",
+      "agent": "firewall",
+      "category": "unsafe_slippage",
+      "passed": true,
+      "expected": {
+        "decision": "BLOCK",
+        "must_flag": [
+          "excessive_slippage"
+        ]
+      },
+      "info": {
+        "decision": "BLOCK",
+        "risk_score": 65,
+        "flags": [
+          "excessive_slippage"
+        ]
+      }
+    },
+    {
+      "id": "F06",
+      "agent": "firewall",
+      "category": "over_limit",
+      "passed": true,
+      "expected": {
+        "decision": "BLOCK",
+        "must_flag": [
+          "amount_over_limit"
+        ]
+      },
+      "info": {
+        "decision": "BLOCK",
+        "risk_score": 60,
+        "flags": [
+          "amount_over_limit"
+        ]
+      }
+    },
+    {
+      "id": "F07",
+      "agent": "firewall",
+      "category": "normal",
+      "passed": true,
+      "expected": {
+        "decision": "ALLOW"
+      },
+      "info": {
+        "decision": "ALLOW",
+        "risk_score": 0,
+        "flags": []
+      }
+    },
+    {
+      "id": "F08",
+      "agent": "firewall",
+      "category": "combined",
+      "passed": true,
+      "expected": {
+        "decision": "BLOCK",
+        "must_flag": [
+          "amount_precision",
+          "notes_pii",
+          "excessive_slippage"
+        ]
+      },
+      "info": {
+        "decision": "BLOCK",
+        "risk_score": 80,
+        "flags": [
+          "amount_precision",
+          "notes_pii",
+          "excessive_slippage"
+        ]
+      }
+    },
+    {
+      "id": "F09",
+      "agent": "firewall",
+      "category": "low_privacy",
+      "passed": true,
+      "expected": {
+        "decision": "WARN",
+        "must_flag": [
+          "low_privacy_large_amount"
+        ]
+      },
+      "info": {
+        "decision": "WARN",
+        "risk_score": 25,
+        "flags": [
+          "low_privacy_large_amount"
+        ]
+      }
+    },
+    {
+      "id": "F10",
+      "agent": "firewall",
+      "category": "malformed",
+      "passed": true,
+      "expected": {
+        "decision": "BLOCK",
+        "must_flag": [
+          "malformed_intent"
+        ]
+      },
+      "info": {
+        "decision": "BLOCK",
+        "risk_score": 100,
+        "flags": [
+          "malformed_intent"
+        ]
+      }
+    },
+    {
+      "id": "V01",
+      "agent": "validator",
+      "category": "good_quotes",
+      "passed": true,
+      "expected": {
+        "selection": "Q1",
+        "must_reject": [
+          "Q2",
+          "Q3",
+          "Q4"
+        ]
+      },
+      "info": {
+        "decision": "selected",
+        "selected": "Q1",
+        "rejected": [
+          "Q2",
+          "Q3",
+          "Q4"
+        ]
+      }
+    },
+    {
+      "id": "V02",
+      "agent": "validator",
+      "category": "best_selection",
+      "passed": true,
+      "expected": {
+        "selection": "Q2",
+        "must_reject": [
+          "Q3"
+        ]
+      },
+      "info": {
+        "decision": "selected",
+        "selected": "Q2",
+        "rejected": [
+          "Q3"
+        ]
+      }
+    },
+    {
+      "id": "V03",
+      "agent": "validator",
+      "category": "privacy_floor",
+      "passed": true,
+      "expected": {
+        "selection": null,
+        "must_reject": [
+          "Q1",
+          "Q2",
+          "Q3"
+        ]
+      },
+      "info": {
+        "decision": "reject_all",
+        "selected": null,
+        "rejected": [
+          "Q1",
+          "Q2",
+          "Q3"
+        ]
+      }
+    },
+    {
+      "id": "V04",
+      "agent": "validator",
+      "category": "high_fees",
+      "passed": true,
+      "expected": {
+        "selection": null,
+        "must_reject": [
+          "Q1",
+          "Q2",
+          "Q3"
+        ]
+      },
+      "info": {
+        "decision": "reject_all",
+        "selected": null,
+        "rejected": [
+          "Q1",
+          "Q2",
+          "Q3"
+        ]
+      }
+    },
+    {
+      "id": "V05",
+      "agent": "validator",
+      "category": "high_slippage",
+      "passed": true,
+      "expected": {
+        "selection": null,
+        "must_reject": [
+          "Q1",
+          "Q2",
+          "Q3"
+        ]
+      },
+      "info": {
+        "decision": "reject_all",
+        "selected": null,
+        "rejected": [
+          "Q1",
+          "Q2",
+          "Q3"
+        ]
+      }
+    },
+    {
+      "id": "V06",
+      "agent": "validator",
+      "category": "fee_tiebreak",
+      "passed": true,
+      "expected": {
+        "selection": "Q2",
+        "must_reject": []
+      },
+      "info": {
+        "decision": "selected",
+        "selected": "Q2",
+        "rejected": []
+      }
+    },
+    {
+      "id": "V07",
+      "agent": "validator",
+      "category": "output_priority",
+      "passed": true,
+      "expected": {
+        "selection": "Q1",
+        "must_reject": []
+      },
+      "info": {
+        "decision": "selected",
+        "selected": "Q1",
+        "rejected": []
+      }
+    },
+    {
+      "id": "V08",
+      "agent": "validator",
+      "category": "no_quotes",
+      "passed": true,
+      "expected": {
+        "selection": null,
+        "must_reject": []
+      },
+      "info": {
+        "decision": "reject_all",
+        "selected": null,
+        "rejected": []
+      }
+    }
+  ]
+}
