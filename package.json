@@ -2,7 +2,7 @@
   "name": "confidential-agent",
   "version": "0.1.0",
   "private": true,
-  "description": "An evaluated, confidential AI treasury agent on NEAR Intents (BNB Privacy Hackathon, Confidential Agents track)",
+  "description": "An evaluated, confidential AI treasury agent for the BNB Privacy Hackathon — NEAR Intents: Confidential Intents track",
   "type": "module",
   "engines": {
     "node": ">=24"

@@ -1,13 +1,13 @@
-# Confidential Agent — NEAR Intents (Confidential Agents)
+# Confidential Agent — BNB Privacy Hackathon (NEAR Intents: Confidential Intents)
 
-An **evaluated, policy-guarded AI treasury agent** for the BNB Privacy Hackathon (HackQuest), built on the **NEAR Intents Agent API** with a confidential account (`confidential: true`).
+An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackathon — NEAR Intents: Confidential Intents** track, built on the **NEAR Intents Agent API** with a confidential account (`confidential: true`).
 
 The repo is deliberately split into two testable layers:
 
 1. **Day 1 — live confidential agent onboarding:** owner-signed agent creation, a grant token (`ngt_…`), a deposit address, a dry quote and a guarded live swap, all using the official `@near-intents-agent-api/sdk` and `near-api-js` owner signing.
 2. **Day 2 — guard + trajectories + deterministic evals:** a fail-closed policy guard, an idempotent tool layer, JSONL trajectory logging (secrets redacted) and a 10-scenario eval suite with exact graders and global invariants. The suite runs offline against a local mock Agent API (`src/mock-api.ts`) and writes [`EVAL_REPORT.md`](EVAL_REPORT.md).
 
-> **Track:** NEAR Intents — Confidential Intents, nominated for **Confidential Agents**.
+> **Hackathon:** BNB Privacy Hackathon · **Track:** NEAR Intents — Confidential Intents
 > **Policy under test:** [`config/policy.json`](config/policy.json) — swaps only, USDC (Base) + USDT/BNB (BSC) allowlisted, 2 USDC / 2 USDT / 0.01 BNB per transaction, $5 daily USD budget, 6 actions/hour, no outbound destinations.
 
 ---
