@@ -1,0 +1,29 @@
+{
+  "frozen": false,
+  "actions": ["swap", "transfer", "withdraw"],
+  "confidential": true,
+  "owner_approval": false,
+  "assets": [
+    "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near",
+    "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
+    "nep141:bnb.omdep.near"
+  ],
+  "limits": {
+    "per_transaction": {
+      "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near": "2000000",
+      "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near": "2000000000000000000",
+      "nep141:bnb.omdep.near": "10000000000000000"
+    }
+  },
+  "max_actions_per_hour": 6,
+  "destinations": {
+    "mode": "only",
+    "list": []
+  },
+  "budget": {
+    "daily_usd": "5",
+    "weekly_usd": null,
+    "monthly_usd": null
+  },
+  "timelock_ms": 0
+}

@@ -1,0 +1,75 @@
+Network:
+{
+  "network": "mainnet",
+  "contract_id": "outlayer.near",
+  "supported_owner_types": [
+    "near",
+    "passkey"
+  ],
+  "status": {
+    "overall": "operational",
+    "checked_at": "2026-12-25T11:04:09.137Z",
+    "components": [
+      {
+        "id": "one_click",
+        "status": "operational",
+        "reason": null,
+        "affects": [
+          "swap",
+          "limit_order",
+          "withdraw",
+          "deposit"
+        ],
+        "since": "2026-12-23T10:00:07.941Z",
+        "checked_at": "2026-12-25T11:04:09.508Z"
+      },
+      {
+        "id": "custody",
+        "status": "operational",
+        "reason": null,
+        "affects": [
+          "swap",
+          "limit_order",
+          "withdraw",
+          "transfer",
+          "shield",
+          "unshield",
+          "deposit",
+          "owner_intents",
+          "balances"
+        ],
+        "since": "2026-12-22T17:06:08.027Z",
+        "checked_at": "2026-12-25T11:04:09.196Z"
+      },
+      {
+        "id": "near",
+        "status": "operational",
+        "reason": null,
+        "affects": [
+          "owner_intents",
+          "balances"
+        ],
+        "since": "2026-12-24T20:37:08.637Z",
+        "checked_at": "2026-12-25T11:04:09.137Z"
+      }
+    ]
+  }
+}
+
+Whoami: skipped (NEAR_INTENTS_AGENT_API_KEY is not set; copy .env.example to .env)
+
+Tokens: 266 total, 46 on BSC
+  FOUND   nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near (USDT, bsc, decimals=18, price=0.999541)
+  FOUND   nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near (USDC, bsc, decimals=18, price=0.999733)
+  FOUND   nep141:bnb.omdep.near (BNB, bsc, decimals=18, price=472.76)
+  FOUND   nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near (USDC, base, decimals=6, price=0.999733)
+
+Policy: config/policy.json
+  actions=["swap","transfer","withdraw"] assets=3
+  destinations.mode=only (0 entries)
+  budget.daily_usd=5 max_actions_per_hour=6
+  policy validation: OK
+  policy notes (allowed, informational):
+   - policy.destinations.mode is "only" with an empty list: transfers and withdrawals can never pass
+
+Next: set owner credentials and AGENT_ALLOW_WRITES=true, then run `pnpm d1:create-agent`.

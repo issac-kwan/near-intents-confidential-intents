@@ -1,0 +1,36 @@
+{
+  "name": "confidential-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An evaluated, confidential AI treasury agent on NEAR Intents (BNB Privacy Hackathon, Confidential Agents track)",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "d1:check": "tsx --env-file-if-exists=.env scripts/00-check.ts",
+    "d1:create-agent": "tsx --env-file-if-exists=.env scripts/01-create-agent.ts",
+    "d1:issue-grant": "tsx --env-file-if-exists=.env scripts/02-issue-grant.ts",
+    "d1:fund": "tsx --env-file-if-exists=.env scripts/03-fund.ts",
+    "d1:quote": "tsx --env-file-if-exists=.env scripts/04-quote.ts",
+    "d1:swap": "tsx --env-file-if-exists=.env scripts/05-swap.ts",
+    "d1:inspect": "tsx --env-file-if-exists=.env scripts/06-inspect.ts",
+    "d1:status": "tsx --env-file-if-exists=.env scripts/07-status.ts",
+    "d2:demo": "tsx --env-file-if-exists=.env scripts/10-agent-demo.ts",
+    "eval": "tsx scripts/eval.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@near-intents-agent-api/sdk": "^0.9.8",
+    "near-api-js": "^7.5.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.12.0",
+    "tsx": "^4.23.13",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

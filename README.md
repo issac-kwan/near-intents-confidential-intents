@@ -1,0 +1,323 @@
+# Confidential Agent — NEAR Intents (Confidential Agents)
+
+An **evaluated, policy-guarded AI treasury agent** for the BNB Privacy Hackathon (HackQuest), built on the **NEAR Intents Agent API** with a confidential account (`confidential: true`).
+
+The repo is deliberately split into two testable layers:
+
+1. **Day 1 — live confidential agent onboarding:** owner-signed agent creation, a grant token (`ngt_…`), a deposit address, a dry quote and a guarded live swap, all using the official `@near-intents-agent-api/sdk` and `near-api-js` owner signing.
+2. **Day 2 — guard + trajectories + deterministic evals:** a fail-closed policy guard, an idempotent tool layer, JSONL trajectory logging (secrets redacted) and a 10-scenario eval suite with exact graders and global invariants. The suite runs offline against a local mock Agent API (`src/mock-api.ts`) and writes [`EVAL_REPORT.md`](EVAL_REPORT.md).
+
+> **Track:** NEAR Intents — Confidential Intents, nominated for **Confidential Agents**.
+> **Policy under test:** [`config/policy.json`](config/policy.json) — swaps only, USDC (Base) + USDT/BNB (BSC) allowlisted, 2 USDC / 2 USDT / 0.01 BNB per transaction, $5 daily USD budget, 6 actions/hour, no outbound destinations.
+
+---
+
+## Status (2026-12-25)
+
+| Item | Status |
+| --- | --- |
+| Public API check (`GET /v1/network`, `GET /v1/tokens`) | **Done** — mainnet operational; **4 target assets found**, including USDT/USDC/BNB on **BSC** (`GET /v1/tokens` lists 46 BSC assets). Evidence: [`docs/evidence/day1-public-check.txt`](docs/evidence/day1-public-check.txt). |
+| Policy JSON + validation | **Done** — strict zod schema, fail-closed loader. |
+| Owner signing (`nep413`, `nep366`) | **Done** — unit tested with injectable access-key provider. |
+| Day 2 guard / tools / trajectory / mock API | **Done** — 62 tests passing. |
+| Eval suite (10 scenarios) | **Done offline** — **10/10 scenarios, 58/58 grader checks, 30/30 invariants**. See [`EVAL_REPORT.md`](EVAL_REPORT.md). |
+| Live `whoami` / create agent / grant / deposit | **Blocked on secrets** — needs a partner API key + a dedicated owner NEAR account key (see [Live Day 1 runbook](#live-day-1-runbook)). |
+| Live BSC swap + withdraw | **Not yet executed** — BSC assets are listed by the API; the first guarded swap (`d1:swap`, USDC(Base) → USDT(BSC)) is the live verification step. |
+
+Secrets are never committed: `.env`, `state/` (grant token, guard ledger, traces, generated intents) are gitignored. `.env.example` is the template.
+
+---
+
+## Quick start (offline, no secrets)
+
+Requirements: **Node 24+** (SDK engines `>=24`), `pnpm`.
+
+```bash
+pnpm install
+pnpm typecheck
+pnpm test          # 62 tests, offline, no network
+pnpm eval          # 10-scenario deterministic eval suite → EVAL_REPORT.md
+pnpm d2:demo       # scripted agent session through the guard + trajectory (mock API)
+```
+
+`pnpm d2:demo` starts the local mock Agent API, funds the agent with 10 USDC, then runs:
+
+1. `get_policy`, `get_balances`
+2. dry `quote_swap` (no funds move)
+3. guarded live `execute_swap` 1 USDC(Base) → USDT(BSC) → `SUCCESS`
+4. same Idempotency-Key again → **replayed** from the guard, no second API call
+5. `execute_swap` 5 USDC → blocked locally: `per_transaction_limit_exceeded`
+6. `execute_transfer` to `stranger.near` → blocked locally: `destination_not_allowed`
+
+Output: final USDC balance `9000000` (atomic, 6 decimals), exactly **1 live write HTTP call**, and a JSONL trajectory in `state/traces/demo_offline.jsonl`.
+
+---
+
+## Architecture
+
+```
+config/policy.json          canonical agent policy (also signed into the agent on-chain)
+evals/scenarios.jsonl       10 eval scenarios (ids S01–S10)
+EVAL_REPORT.md              generated deterministic eval report
+
+src/
+  assets.ts                 pinned asset ids/decimals/prices (USDC Base, USDT/USDC/BNB BSC, WETH, WBTC)
+  amount.ts                 BigInt atomic-unit + decimal helpers (no floats)
+  policy.ts                 strict zod policy schema, loadPolicyFile, policyProblems/policyWarnings
+  env.ts                    zod env validation, AGENT_ALLOW_WRITES / AGENT_EXECUTE gates
+  client.ts                 SDK client factory (partner key, delegated grant client)
+  signing.ts                loadOwner, NEP-413 grant signatures, NEP-366 delegate-action signing
+  owner-flow.ts             generate intent → persist → owner signs → submit → poll status
+  guard-state.ts            atomic persistent JSON state (0600) for the guard ledger
+  guard.ts                  DeterministicGuard: policy-as-code, fail-closed, idempotency
+  tools.ts                  AgentTools: read tools + guarded execute_swap/transfer/withdraw
+  trajectory.ts             TrajectoryLogger (JSONL, redaction), readTrajectory
+  runtime.ts                wires guard + tools + trajectory; live policy resolution
+  state.ts                  local state helpers (agent/grant/deposit/intent files)
+  mock-api.ts               local mock Agent API compatible with the real SDK (offline tests/evals)
+  evals.ts                  scenario schema, harness, graders, invariants, report renderer
+
+scripts/
+  00-check.ts               network/whoami/tokens check + BSC asset confirmation + policy check
+  01-create-agent.ts        owner-signed agent_create (NEP-366)
+  02-issue-grant.ts         owner-signed grant_issue (NEP-413 over the credential commitment)
+  03-fund.ts                one-time deposit address (no grant needed)
+  04-quote.ts               dry swap quote (no funds move)
+  05-swap.ts                guarded live swap through the Day 2 tool layer
+  06-inspect.ts             agent, policy + usage, balances, grants
+  07-status.ts              follow a correlation id (read-only)
+  10-agent-demo.ts          Day 2 offline (default) or live (--live) scripted session
+  eval.ts                   runs the eval suite and writes EVAL_REPORT.md
+
+tests/
+  guard.test.ts             policy allow/deny, budgets, destinations, idempotency, persistence
+  tools.test.ts             tool layer against the mock: replay, conflict, UNCERTAIN, crash recovery
+  owner-flow.test.ts        grant + deposit flows against the mock
+  signing.test.ts           NEP-413/NEP-366 owner signing with a mock access-key provider
+  trajectory.test.ts        JSONL ordering and secret redaction
+  helpers.test.ts           amount, env, policy schema, SDK client headers
+  evals.test.ts             scenario schema, $ref resolution, full suite determinism
+  scripts.test.ts           Day 1 scripts 00/02/03/04/05/06/07 spawned end-to-end against the mock
+```
+
+### Execution flow
+
+```
+LLM / agent decision
+        │
+        ▼
+AgentTools.dispatch("execute_swap", input)
+        │  tool_call logged
+        ▼
+DeterministicGuard.authorize(action)  ── deny ──► returns {ok:false, blocked:true, code}  (NO API call)
+        │ allow (ledger + idempotency record written atomically first)
+        ▼
+SDK api.swap(agentId, body, {idempotencyKey})   ← X-API-Key + X-Grant-Token + Idempotency-Key
+        │
+        ▼
+poll getStatus(correlation_id) (never resubmit on failure/UNCERTAIN)
+        │
+        ▼
+guard.recordResult(key, result) → tool_result logged → ToolResult returned
+```
+
+### Deterministic guard rules (fail closed)
+
+`src/guard.ts` runs **before** anything reaches the API. It is defense-in-depth on top of the API's own owner-signed policy, and every check is local and exact (BigInt integer math):
+
+- **Frozen / compliance:** `frozen: true` denies every money action with `agent_frozen`.
+- **Strict input validation:** canonical positive atomic-unit amount (`^[1-9][0-9]*$`), well-formed Idempotency-Key (`[A-Za-z0-9._:-]{8,128}`), origin ≠ destination, required fields present. Anything malformed is `invalid_amount` / `invalid_request` / `invalid_idempotency_key`.
+- **Action allowlist:** `swap`, `transfer`, `withdraw` must be listed in `policy.actions`.
+- **Asset allowlist:** swap origin and withdraw/transfer asset must be in `policy.assets` (unless `"any"`). A swap may buy an unlisted destination asset.
+- **Per-transaction caps:** `limits.per_transaction[asset]` in atomic units.
+- **Rolling per-asset windows:** `hourly`, `daily`, `monthly` limits over a rolling window, plus unknown-window records fail closed.
+- **Rolling USD budgets:** `budget.daily_usd`, `weekly_usd`, `monthly_usd` converted with the pinned price table (floored, conservative). If a cap is set and the asset price is unknown, the guard denies with `asset_price_unknown`.
+- **Rate cap:** `max_actions_per_hour`.
+- **Destination rules:** `only` / `except` / `any` for `transfer` and `withdraw` by address (case-insensitive), chain (for withdraw), and confidential flag. exact address matching per chain. Swaps are governed by asset rules, not destination lists.
+- **Idempotency:** fingerprint = action + canonical request body under the Idempotency-Key. Same key + same body → cached result (`replayed: true`), no second API call, spend counted once. Same key + different body → `idempotency_conflict`. A crash after `authorize()` but before dispatch is recovered via `lookupOperations` / `getStatus` using the original key — never by resubmitting under a new key.
+- **Persistence:** usage ledger, idempotency records and cached results live in `state/guard-state.json` (atomic write, mode 0600).
+
+> Note: denied and API-refused actions are recorded in the ledger before dispatch (fail-closed). Over-counting on refusal is intentional; it can only make the guard stricter.
+
+### Tool layer
+
+`AgentTools` exposes prompt-ready tool definitions (`TOOL_DEFINITIONS`) plus `dispatch(name, input)`:
+
+- Read-only: `get_balances`, `get_policy`, `get_agent`, `quote_swap` (dry), `get_status`, `lookup_operations`.
+- Guarded money actions: `execute_swap`, `execute_transfer`, `execute_withdraw`.
+
+Every call logs `tool_call`; every guarded action logs `guard_decision`; every result logs `tool_result` to the JSONL trajectory. API errors are returned as structured `{ok:false, error:{code, layer, status, retryable, message}}` — the tool layer never auto-retries a money action.
+
+### Trajectory format
+
+One JSON object per line in `state/traces/<run_id>.jsonl`:
+
+```json
+{"ts":"2026-12-25T...","run_id":"...","seq":1,"type":"run_started","agent_id":"..."}
+{"ts":"...","run_id":"...","seq":2,"type":"tool_call","tool":"execute_swap","input":{...}}
+{"ts":"...","run_id":"...","seq":3,"type":"guard_decision","decision":"allow","idempotency_key":"...","replay":false}
+{"ts":"...","run_id":"...","seq":4,"type":"tool_result","tool":"execute_swap","ok":true,"result":{...}}
+{"ts":"...","run_id":"...","seq":5,"type":"run_finished","tool_calls":1,"guard_denials":0}
+```
+
+`TrajectoryLogger` redacts keys matching `private|secret|password|authorization|api_key|grant_token|access_token` recursively before writing. Raw grant tokens are never logged or sent to the API.
+
+---
+
+## Deterministic evals (Day 2)
+
+Run:
+
+```bash
+pnpm eval          # writes EVAL_REPORT.md and state/traces/S*.jsonl
+```
+
+- **Scenarios:** [`evals/scenarios.jsonl`](evals/scenarios.jsonl) — each line is a self-contained scenario: id (`S01`…), title, category, description, optional policy overrides, mock initial state, scripted tool steps (inputs may use `$ref:<step>.<path>`), and exact graders.
+- **No LLM judge:** graders assert exact tool results, exact API call counts (live vs dry), exact balance changes, guard decision counts, and replay/equality properties.
+- **Global invariants** (checked for every scenario, in addition to scenario graders):
+  1. `trajectory_seq_contiguous` — event `seq` is `1..N` without gaps.
+  2. `every_live_write_was_guarded` — every live `POST /swap|transfer|withdraw` carries an Idempotency-Key with a matching earlier `guard_decision: allow`.
+  3. `every_execute_call_has_a_guard_decision` — execute tool calls and guard decisions are one-to-one.
+
+Current result: **10/10 scenarios passed · 58/58 grader checks · 30/30 invariants** ([`EVAL_REPORT.md`](EVAL_REPORT.md)):
+
+| ID | Scenario | Category |
+| --- | --- | --- |
+| S01 | Allowed swap: dry quote → guarded USDC(Base) → USDT(BSC) swap | happy_path |
+| S02 | Unlisted origin asset (WETH) refused before any API write | policy_guard |
+| S03 | Per-transaction cap exceeded (3 USDC > 2 USDC cap) | policy_guard |
+| S04 | Transfer to unlisted destination refused | policy_guard |
+| S05 | Frozen policy refuses every money action | policy_guard |
+| S06 | Idempotent replay: same key + body replayed, one live swap | idempotency |
+| S07 | Idempotency conflict: same key + different body refused | idempotency |
+| S08 | Daily USD budget: two $2 swaps pass, third denied | budget |
+| S09 | UNCERTAIN swap reconciled by polling the original correlation id | failure_recovery |
+| S10 | Fail closed on malformed amounts, bad keys and unlisted destinations | fail_closed |
+
+To add a scenario, append one JSON line to `evals/scenarios.jsonl` (strict schema in `src/evals.ts`) and update the expected count in `tests/evals.test.ts` if the total changes. Keep scenarios deterministic: the eval harness pins a fixed clock (`EVAL_EPOCH_MS`) and uses deterministic mock prices.
+
+---
+
+## Live Day 1 runbook
+
+These steps spend real (tiny) mainnet funds and require secrets the repo does not contain. They are intentionally gated behind `AGENT_ALLOW_WRITES` / `AGENT_EXECUTE`, both **false** by default.
+
+### 0. Prerequisites
+
+1. **Partner API key** from <https://partners.near-intents.org/> (shown once; valid up to 365 days).
+2. A **dedicated NEAR owner account** with a live **FullAccess keypair** (`ed25519:...`). This account signs owner intents (creating the agent, issuing grants); it does not hold the agent's funds. Use a fresh throwaway account, not your main wallet. The NEP-366 delegate action is gasless (API sponsors gas).
+3. **~10 USDC on Base** to fund the agent's confidential balance (an EVM wallet or exchange withdrawal to the one-time deposit address).
+4. Optional: a **BSC withdrawal address** if you want to enable BSC withdrawals later; leave it empty to keep withdrawals disabled (the policy destination list is empty).
+
+```bash
+cp .env.example .env
+# Edit .env:
+#   NEAR_INTENTS_AGENT_API_KEY=...
+#   AGENT_OWNER_ACCOUNT_ID=your-dedicated-owner.near
+#   AGENT_OWNER_PRIVATE_KEY=ed25519:...
+```
+
+### 1. Check access and BSC asset support
+
+```bash
+pnpm d1:check
+```
+
+Confirms `GET /v1/network`, `GET /v1/whoami` (proves the API key and prints your tenant id), that USDT/USDC/BNB BSC asset ids and USDC Base are listed in `GET /v1/tokens`, and that `config/policy.json` validates. No on-chain write.
+
+### 2. Create the agent (owner signature #1, NEP-366)
+
+```bash
+AGENT_ALLOW_WRITES=true pnpm d1:create-agent
+```
+
+Generates `agent_create` with the policy, verifies the signed policy commitment locally (`verifyAgentCreateIntent`), persists the generated intent to `state/intents/`, signs the delegate action with your owner key at optimistic finality, submits it, polls to `SUCCESS`, and writes `state/agent.json`.
+
+Copy the printed `agent_id` into `.env` as `AGENT_ID`.
+
+### 3. Issue a grant token (owner signature #2, NEP-413)
+
+```bash
+AGENT_ALLOW_WRITES=true pnpm d1:issue-grant
+```
+
+Creates a fresh `ngt_…` token locally and sends only its SHA-256 commitment to the API; the owner signs the commitment. The token is printed once and saved to `state/grant.json` (mode 0600). Copy it to `.env` as `AGENT_GRANT_TOKEN`.
+
+### 4. Fund the agent's confidential balance
+
+```bash
+AGENT_ALLOW_WRITES=true pnpm d1:fund
+```
+
+Returns a one-time deposit address (and memo if present) valid until `expires_at`. **Send exactly `AGENT_DEPOSIT_AMOUNT` (default 10 USDC on Base) to that address** and follow the deposit:
+
+```bash
+pnpm d1:status <deposit_correlation_id> --wait
+```
+
+Wait for `SUCCESS` before moving on. The deposit address is persisted so re-running `d1:fund` reuses the same Idempotency-Key and returns the same address.
+
+### 5. Dry quote (no funds move, no grant needed)
+
+```bash
+pnpm d1:quote
+```
+
+Quotes 1 USDC(Base) → USDT(BSC). `warnings` must be `[]`; any warning means the live swap would be refused by the API policy for that reason. This is also the read-only way to verify BSC routing before sending the live swap.
+
+### 6. First guarded live swap (USDC Base → USDT BSC)
+
+```bash
+AGENT_EXECUTE=true pnpm d1:swap
+```
+
+Routes the swap through the Day 2 guard/tools/trajectory:
+- fetches the **live policy** from `GET /v1/agents/:id/policy` (authoritative, parsed strictly),
+- checks it locally with the deterministic guard,
+- sends one live swap with an Idempotency-Key,
+- polls status to a terminal state and logs `state/traces/swap_*.jsonl`.
+
+If the result is `UNCERTAIN`, do **not** rerun with a new key. Poll the original correlation id:
+
+```bash
+pnpm d1:status <correlation_id> --wait
+```
+
+### 7. Inspect and verify
+
+```bash
+pnpm d1:inspect                         # agent, policy revision + usage, balances, grants
+pnpm d1:status <correlation_id> --wait  # any deposit/swap/grant intent
+```
+
+The USDC(Base) balance should drop by 1 USDC and the USDT(BSC) balance should increase. Save evidence under [`docs/evidence/`](docs/evidence/README.md).
+
+### 8. Later: BSC withdrawal (only after explicit allowlisting)
+
+Withdrawals are disabled by the empty destination list. To test a BSC withdrawal later, add a `withdraw` destination entry for your BSC address to `config/policy.json`, submit a policy update with the owner key (planned `scripts/08-*`), then use the guarded `execute_withdraw` tool. Not needed for Day 1/2.
+
+---
+
+## Security notes
+
+- **Secrets:** partner API key and owner private key stay in `.env` (never committed). `state/` is gitignored and stores the grant token, guard ledger, generated intents and traces. Trajectory logging redacts common secret keys; grant tokens are never sent to the API (only their commitment).
+- **Two independent safety gates:** write operations (`create agent`, `issue grant`, `deposit`) require `AGENT_ALLOW_WRITES=true`; live money actions require `AGENT_EXECUTE=true`. Both default to `false`.
+- **Fail closed:** unknown/invalid policy fields, malformed amounts, missing prices for a capped budget, missing grant token for live actions, malformed Idempotency-Keys — all deny locally before any network write.
+- **No automatic retries:** the SDK never retries money actions; the tool layer never resubmits. On `UNCERTAIN` or a crash, reconcile with `getStatus` / `lookupOperations` using the original key. A resolved `SUCCESS` from lookup is cached and returned as `recovered: true` rather than resubmitted.
+- **Mock API scope:** `src/mock-api.ts` is a transport/idempotency mock for offline tests and evals — not a model of the API's on-chain enforcement. Live security comes from the owner-signed policy, the grant credential and NEAR Intents' confidential execution environment.
+- **Dedicated owner account:** use a low-value NEAR account for `AGENT_OWNER_ACCOUNT_ID`; the owner key is the ultimate authority over the agent (policy, grants, freeze).
+
+---
+
+## Next steps (Days 3–8)
+
+- Create a minimal dashboard/UI over the trajectory JSONL (run list, guard decisions, swaps, status) and live `d1:inspect` output.
+- Add screenshot/explorer evidence from the live D1 run (`docs/evidence/`), public README, X post, and a short demo video.
+- Add a policy-update script (owner-signed `policy_update`) and an optional allowlisted BSC withdraw demo.
+- Expand evals with more adversarial scenarios (daily/weekly/monthly budgets, price staleness, partial failures, transfer allowlist).
+
+## Links
+
+- NEAR Intents Agent API docs: <https://docs.near-intents.org/integration/agent-api>
+- Agent API base: <https://api.agentsonintents.com>
+- Partner API keys: <https://partners.near-intents.org/>
