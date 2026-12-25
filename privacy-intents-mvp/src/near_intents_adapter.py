@@ -4,20 +4,28 @@
 itself, so the same request always produces the same quotes (reproducible demos
 and evals). To go live, implement `NearIntentsAdapter` with the real client and
 pass it to `ValidatorAgent` / `run_pipeline` — no agent code changes.
+
+`get_reference_price(token_pair)` is an optional read-only helper: it tries a
+live public price (Binance spot, no API key) and automatically falls back to
+the mock prices when offline, rate-limited or geo-blocked. The Validator uses
+it only when price sanity checks are enabled (QUOTE_PRICE_CHECK=true).
 """
 from __future__ import annotations
 
 import hashlib
+import json
 import random
+import urllib.request
 from dataclasses import asdict, dataclass
-from decimal import ROUND_DOWN, Decimal
+from datetime import datetime, timezone
+from decimal import Decimal, ROUND_DOWN
 from typing import Protocol
 
 from src.models import Intent
 
 SUPPORTED_TOKENS = ("USDC", "USDT", "BNB", "NEAR", "ETH", "BTC", "SOL")
 
-# Mock prices, only used to produce plausible output_amounts.
+# Mock prices, used for quote generation and as the offline fallback.
 _MOCK_PRICES = {
     "USDC": "1",
     "USDT": "1",
@@ -44,8 +52,10 @@ class Quote:
     solver: str
     fee_bps: int
     slippage_bps: int
-    output_amount: str  # atomic-free decimal string of the destination token
+    output_amount: str  # decimal string of the destination token
     privacy_rating: int  # 1-5
+    memo: str = ""  # solver-supplied text — untrusted data
+    eta_sec: int | None = None
 
 
 class NearIntentsAdapter(Protocol):
@@ -98,6 +108,64 @@ class MockNearIntentsAdapter:
             "note": "Mock submission — no chain interaction occurred.",
         }
 
+    def get_reference_price(self, token_pair: str) -> dict:
+        return get_reference_price(token_pair)
+
 
 def default_adapter() -> NearIntentsAdapter:
     return MockNearIntentsAdapter()
+
+
+# ── Optional read-only reference price (live with mock fallback) ─────────────
+
+_PRICE_CACHE: dict[str, dict] = {}
+
+
+def _binance_spot(symbol: str) -> Decimal:
+    """One public spot price from Binance. Raises on any failure (offline,
+    rate limit, geo-block) so the caller can fall back to mock prices."""
+    url = f"https://api.binance.com/api/v3/ticker/price?symbol={symbol}"
+    with urllib.request.urlopen(url, timeout=3) as response:
+        body = json.load(response)
+    return Decimal(str(body["price"]))
+
+
+def get_reference_price(token_pair: str) -> dict:
+    """Read-only reference price for a pair like "USDC/BNB".
+
+    Tries the live public price first (both legs against USDT on Binance, no
+    API key needed); on ANY failure it falls back to the deterministic mock
+    prices, so callers always get a usable answer. The result is cached per
+    pair to avoid repeat network calls. Returns:
+    {"pair": "USDC/BNB", "price": "<decimal str>", "source": "live"|"mock",
+     "fetched_at": "<iso8601>"}
+    """
+    from_token, separator, to_token = token_pair.partition("/")
+    if not separator or not from_token or not to_token:
+        raise ValueError("token_pair must look like 'USDC/BNB'")
+    key = f"{from_token.upper()}/{to_token.upper()}"
+    if key in _PRICE_CACHE:
+        return _PRICE_CACHE[key]
+
+    fetched_at = datetime.now(timezone.utc).isoformat()
+    try:
+
+        def usd_price(asset: str) -> Decimal:
+            asset = asset.upper()
+            if asset == "USDT":
+                return Decimal(1)
+            return _binance_spot(f"{asset}USDT")
+
+        price = usd_price(from_token) / usd_price(to_token)
+        result = {"pair": key, "price": format(price, "f"), "source": "live", "fetched_at": fetched_at}
+    except Exception:
+        price_from = Decimal(_MOCK_PRICES.get(from_token.upper(), "1"))
+        price_to = Decimal(_MOCK_PRICES.get(to_token.upper(), "1"))
+        result = {
+            "pair": key,
+            "price": format(price_from / price_to, "f"),
+            "source": "mock",
+            "fetched_at": fetched_at,
+        }
+    _PRICE_CACHE[key] = result
+    return result

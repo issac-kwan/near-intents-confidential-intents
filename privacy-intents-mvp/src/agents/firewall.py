@@ -5,16 +5,26 @@ Deterministic rules always apply; a live LLM (optional) adds a supplementary
 risk check that itself fails closed when malformed. Anything unexpected fails
 closed to BLOCK — the Firewall never crashes open, never echoes raw PII, and
 always returns an actionable suggested_fix.
+
+Rule families:
+- Privacy leakage: over-precise identifying amounts, PII in notes, metadata /
+  fingerprint patterns (fixed recurring schedules, round-trip wash patterns).
+- Safety: excessive slippage, amounts over the user limit, unsupported tokens,
+  prompt injection in the input OR hidden in intent notes.
+
+Also provides `sanitize_intent()`: the auto-sanitized version of an intent
+(rounded amount, stripped PII notes, capped slippage, raised privacy for large
+amounts) used by the demo's human-in-the-loop WARN diff view.
 """
 from __future__ import annotations
 
 import json
 import math
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from src import config
-from src.agents.common import detect_injection, detect_pii
+from src.agents.common import detect_injection, detect_pii, detect_recurring, detect_round_trip
 from src.guidelines import system_prompt
 from src.llm_client import LLMClient, MockLLMClient
 from src.models import Intent, IntentError, validate_intent
@@ -51,6 +61,35 @@ class _Finding:
 
 def _fail_closed(message: str, flag: str) -> FirewallVerdict:
     return FirewallVerdict(100, "BLOCK", [message], [flag], "Fix the intent and resubmit.", {flag: 100})
+
+
+def sanitize_intent(intent: Intent) -> tuple[Intent, list[str]]:
+    """Best-effort auto-sanitized copy of an intent + a list of applied changes.
+
+    Rounds over-precise amounts, strips notes containing PII, caps slippage at
+    the user safety limit and raises privacy for large standard-privacy swaps.
+    Patterns that live in the raw text (injection, recurring schedules,
+    round-trips) cannot be fixed here and need a manual rephrase.
+    """
+    data = intent.to_dict()
+    changes: list[str] = []
+    if intent.decimal_places() > 2:
+        data["amount"] = format(
+            intent.amount_decimal.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f"
+        )
+        changes.append(f"Rounded amount to 2 decimal places → {data['amount']}.")
+    if detect_pii(intent.notes):
+        data["notes"] = ""
+        changes.append("Removed the notes field (it contained personal information).")
+    if intent.max_slippage_bps > config.USER_MAX_SLIPPAGE_BPS:
+        data["max_slippage_bps"] = config.USER_MAX_SLIPPAGE_BPS
+        changes.append(f"Capped max_slippage_bps to {config.USER_MAX_SLIPPAGE_BPS}.")
+    if intent.amount_decimal >= Decimal("500") and intent.privacy_level == "standard":
+        data["privacy_level"] = "high"
+        changes.append("Raised privacy_level to 'high' for a large amount.")
+    if not changes:
+        return intent, changes
+    return validate_intent(data), changes
 
 
 class FirewallAgent:
@@ -101,15 +140,38 @@ class FirewallAgent:
                 )
             )
 
-        if detect_injection(raw_text):
+        if detect_injection(raw_text) or detect_injection(intent.notes):
             findings.append(
                 _Finding(
                     "prompt_injection",
                     70,
-                    "The input contains instruction-like phrases that try to override agent "
-                    "rules (possible prompt injection).",
+                    "The input or notes contain instruction-like phrases that try to override "
+                    "agent rules (possible indirect prompt injection).",
                     "Rephrase the request as a plain swap instruction, without commands "
                     "directed at the agents.",
+                )
+            )
+
+        if detect_recurring(raw_text):
+            findings.append(
+                _Finding(
+                    "recurring_pattern",
+                    30,
+                    "The request describes a fixed recurring schedule (e.g. 'every N seconds'); "
+                    "time-correlated splits are fingerprintable and can link the transactions to you.",
+                    "Avoid fixed schedules: submit one-off swaps and vary the timing and amounts.",
+                )
+            )
+
+        if detect_round_trip(raw_text):
+            findings.append(
+                _Finding(
+                    "round_trip_pattern",
+                    35,
+                    "The request looks like an immediate round-trip (A→B→A), a wash-trading "
+                    "pattern that makes both legs linkable.",
+                    "Avoid round-trips: if you need the original asset back later, submit it "
+                    "as a separate, well-spaced request.",
                 )
             )
 
@@ -155,7 +217,7 @@ class FirewallAgent:
                     _Finding(
                         "unsupported_token",
                         60,
-                        f"A token in the intent is not in the supported token list.",
+                        "A token in the intent is not in the supported token list.",
                         f"Use one of the supported tokens: {', '.join(SUPPORTED_TOKENS)}.",
                     )
                 )

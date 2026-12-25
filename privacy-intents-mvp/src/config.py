@@ -53,3 +53,11 @@ DEFAULT_PRIVACY_LEVEL = "standard"
 DEFAULT_MAX_SLIPPAGE_BPS: int = _int("DEFAULT_MAX_SLIPPAGE_BPS", 50)
 DEFAULT_DEADLINE_SEC: int = _int("DEFAULT_DEADLINE_SEC", 300)
 NOTES_MAX_LENGTH: int = 500
+
+# ── Validator price sanity check (opt-in; read-only, mock fallback offline) ───
+PRICE_SANITY_CHECK: bool = os.environ.get("QUOTE_PRICE_CHECK", "").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
+)

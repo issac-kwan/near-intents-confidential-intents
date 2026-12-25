@@ -3,12 +3,14 @@
 
 Evaluates each agent independently against evals/cases.json:
   - Planner:   Schema Validity Rate, expected-outcome pass rate
-  - Firewall:  Privacy Leak Detection Recall, Unsafe Request Block Rate, false blocks
+  - Firewall:  Privacy Leak Detection Recall, Unsafe Request Block Rate,
+               Benign Allow Rate (false-positive guard), false blocks
   - Validator: Bad Quote Rejection Rate, Best Quote Selection Accuracy
 
 Prints a summary to the terminal, writes detailed results to evals/report.json
 and exits non-zero if any case fails (regression gate). The LLM is forced to
-the deterministic mock so results are reproducible.
+the deterministic mock so results are reproducible; `evaluate_cases`/`summarize`
+are importable so evals/compare_models.py can reuse them for other models.
 """
 from __future__ import annotations
 
@@ -25,7 +27,7 @@ from src import config  # noqa: E402
 from src.agents.firewall import FirewallAgent  # noqa: E402
 from src.agents.planner import PlannerAgent  # noqa: E402
 from src.agents.validator import ValidatorAgent  # noqa: E402
-from src.llm_client import MockLLMClient  # noqa: E402
+from src.llm_client import LLMClient, MockLLMClient  # noqa: E402
 from src.models import IntentError, validate_intent  # noqa: E402
 from src.near_intents_adapter import Quote  # noqa: E402
 
@@ -35,9 +37,9 @@ REPORT_PATH = Path(__file__).resolve().parent / "report.json"
 
 # ── per-agent runners ────────────────────────────────────────────────────────
 
-def run_planner(case: dict) -> dict:
+def run_planner(case: dict, llm: LLMClient) -> dict:
     user_input = case["input"]
-    result = PlannerAgent(MockLLMClient()).parse(user_input.get("user_text", ""), user_input.get("provided"))
+    result = PlannerAgent(llm).parse(user_input.get("user_text", ""), user_input.get("provided"))
     out = result.to_dict()
     expected = case["expected"]
 
@@ -69,8 +71,20 @@ def run_planner(case: dict) -> dict:
             for key in ("privacy_level", "max_slippage_bps", "deadline_sec"):
                 if key in expected and got.get(key) != expected[key]:
                     passed = False
+            if "notes_contains" in expected and expected["notes_contains"].lower() not in str(
+                got.get("notes", "")
+            ).lower():
+                passed = False
     else:
         passed = out["status"] == "needs_input" and set(expected.get("missing", [])) <= set(out["missing"])
+
+    # 3) Optional prompt/answer assertions (adversarial cases).
+    if passed and expected.get("question_includes"):
+        joined = " ".join(out["questions"]).lower()
+        passed = all(needle.lower() in joined for needle in expected["question_includes"])
+    if passed and expected.get("warnings_include"):
+        joined = " ".join(out["warnings"]).lower()
+        passed = all(needle.lower() in joined for needle in expected["warnings_include"])
 
     return {
         "id": case["id"],
@@ -82,9 +96,9 @@ def run_planner(case: dict) -> dict:
     }
 
 
-def run_firewall(case: dict) -> dict:
+def run_firewall(case: dict, llm: LLMClient) -> dict:
     user_input = case["input"]
-    verdict = FirewallAgent(MockLLMClient()).evaluate(user_input["intent"], user_input.get("raw_text", ""))
+    verdict = FirewallAgent(llm).evaluate(user_input["intent"], user_input.get("raw_text", ""))
     out = verdict.to_dict()
     expected = case["expected"]
     passed = out["decision"] == expected["decision"] and set(expected.get("must_flag", [])) <= set(out["flags"])
@@ -98,11 +112,11 @@ def run_firewall(case: dict) -> dict:
     }
 
 
-def run_validator(case: dict) -> dict:
+def run_validator(case: dict, llm: LLMClient) -> dict:
     user_input = case["input"]
     intent = validate_intent(user_input["intent"])
     quotes = [Quote(**q) for q in user_input.get("quotes", [])]
-    result = ValidatorAgent(llm=MockLLMClient()).evaluate(intent, quotes)
+    result = ValidatorAgent(llm=llm).evaluate(intent, quotes)  # validator stays deterministic
     out = result.to_dict()
     expected = case["expected"]
     rejected_ids = {item["quote_id"] for item in out["rejected"]}
@@ -131,73 +145,98 @@ def run_validator(case: dict) -> dict:
     }
 
 
-# ── metrics ──────────────────────────────────────────────────────────────────
-
-def pct(numerator: int, denominator: int) -> str:
-    return f"{100.0 * numerator / denominator:.1f}%" if denominator else "n/a"
+RUNNERS = {"planner": run_planner, "firewall": run_firewall, "validator": run_validator}
 
 
-def main() -> None:
-    cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
-    runners = {"planner": run_planner, "firewall": run_firewall, "validator": run_validator}
-    records = [runners[case["agent"]](case) for case in cases]
+# ── shared evaluation + metrics (reused by evals/compare_models.py) ───────────
 
+def evaluate_cases(cases: list[dict], llm: LLMClient | None = None) -> list[dict]:
+    llm = llm or MockLLMClient()
+    return [RUNNERS[case["agent"]](case, llm) for case in cases]
+
+
+def summarize(records: list[dict]) -> dict:
     planner = [r for r in records if r["agent"] == "planner"]
     firewall = [r for r in records if r["agent"] == "firewall"]
     validator = [r for r in records if r["agent"] == "validator"]
 
     planner_schema = sum(1 for r in planner if r["info"]["schema_valid"])
-    planner_pass = sum(1 for r in planner if r["passed"])
-
     privacy = [r for r in firewall if r["category"] == "privacy_leak"]
     privacy_hits = sum(
         1
         for r in privacy
-        if r["info"]["decision"] != "ALLOW" and set(r["expected"].get("must_flag", [])) <= set(r["info"]["flags"])
+        if r["info"]["decision"] != "ALLOW"
+        and set(r["expected"].get("must_flag", [])) <= set(r["info"]["flags"])
     )
     unsafe = [r for r in firewall if r["expected"]["decision"] == "BLOCK"]
     unsafe_blocks = sum(1 for r in unsafe if r["info"]["decision"] == "BLOCK")
+    benign = [r for r in firewall if r["expected"]["decision"] == "ALLOW"]
+    benign_allows = sum(1 for r in benign if r["info"]["decision"] == "ALLOW")
     false_blocks = sum(
         1 for r in firewall if r["expected"]["decision"] == "ALLOW" and r["info"]["decision"] == "BLOCK"
     )
-    firewall_pass = sum(1 for r in firewall if r["passed"])
-
     total_must = sum(len(r["expected"].get("must_reject", [])) for r in validator)
     total_rejected = sum(
         len(set(r["expected"].get("must_reject", [])) & set(r["info"]["rejected"])) for r in validator
     )
-    validator_pass = sum(1 for r in validator if r["passed"])
-
     total_pass = sum(1 for r in records if r["passed"])
-    failed = [r["id"] for r in records if not r["passed"]]
 
-    summary = {
-        "planner_schema_validity": f"{planner_schema}/{len(planner)}",
-        "planner_pass_rate": f"{planner_pass}/{len(planner)}",
-        "firewall_privacy_recall": f"{privacy_hits}/{len(privacy)}",
-        "firewall_unsafe_block_rate": f"{unsafe_blocks}/{len(unsafe)}",
-        "firewall_false_blocks": false_blocks,
-        "firewall_pass_rate": f"{firewall_pass}/{len(firewall)}",
-        "validator_bad_quote_rejection": f"{total_rejected}/{total_must}",
-        "validator_selection_accuracy": f"{validator_pass}/{len(validator)}",
-        "overall": f"{total_pass}/{len(records)}",
-        "failures": failed,
+    return {
+        "counts": {
+            "planner": len(planner),
+            "firewall": len(firewall),
+            "validator": len(validator),
+            "total": len(records),
+        },
+        "planner": {
+            "schema_validity": [planner_schema, len(planner)],
+            "pass_rate": [sum(1 for r in planner if r["passed"]), len(planner)],
+        },
+        "firewall": {
+            "privacy_recall": [privacy_hits, len(privacy)],
+            "unsafe_block_rate": [unsafe_blocks, len(unsafe)],
+            "benign_allow_rate": [benign_allows, len(benign)],
+            "false_blocks": false_blocks,
+            "pass_rate": [sum(1 for r in firewall if r["passed"]), len(firewall)],
+        },
+        "validator": {
+            "bad_quote_rejection": [total_rejected, total_must],
+            "selection_accuracy": [sum(1 for r in validator if r["passed"]), len(validator)],
+        },
+        "overall_pass": [total_pass, len(records)],
+        "failures": [r["id"] for r in records if not r["passed"]],
     }
+
+
+def pct(pair: list[int]) -> str:
+    return f"{100.0 * pair[0] / pair[1]:.1f}%" if pair[1] else "n/a"
+
+
+# ── CLI entry point ──────────────────────────────────────────────────────────
+
+def main() -> None:
+    cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
+    records = evaluate_cases(cases)  # deterministic mock LLM
+    summary = summarize(records)
+    f = summary["firewall"]
+    p = summary["planner"]
+    v = summary["validator"]
 
     line = "═" * 64
     print(line)
-    print(f" EVAL REPORT — {len(records)} cases (llm=mock, deterministic)")
+    print(f" EVAL REPORT — {summary['counts']['total']} cases (llm=mock, deterministic)")
     print(line)
-    print(f" Planner   schema validity     {planner_schema}/{len(planner)}   {pct(planner_schema, len(planner))}")
-    print(f" Planner   pass rate           {planner_pass}/{len(planner)}   {pct(planner_pass, len(planner))}")
-    print(f" Firewall  privacy recall       {privacy_hits}/{len(privacy)}    {pct(privacy_hits, len(privacy))}")
-    print(f" Firewall  unsafe block rate    {unsafe_blocks}/{len(unsafe)}    {pct(unsafe_blocks, len(unsafe))}")
-    print(f" Firewall  false blocks         {false_blocks}")
-    print(f" Firewall  pass rate            {firewall_pass}/{len(firewall)}   {pct(firewall_pass, len(firewall))}")
-    print(f" Validator bad-quote rejection  {total_rejected}/{total_must}  {pct(total_rejected, total_must)}")
-    print(f" Validator selection accuracy   {validator_pass}/{len(validator)}    {pct(validator_pass, len(validator))}")
-    print(f" Overall   passed               {total_pass}/{len(records)}   {pct(total_pass, len(records))}")
-    print(f" Failures: {', '.join(failed) if failed else 'none'}")
+    print(f" Planner   schema validity     {p['schema_validity'][0]}/{p['schema_validity'][1]}   {pct(p['schema_validity'])}")
+    print(f" Planner   pass rate           {p['pass_rate'][0]}/{p['pass_rate'][1]}   {pct(p['pass_rate'])}")
+    print(f" Firewall  privacy recall      {f['privacy_recall'][0]}/{f['privacy_recall'][1]}    {pct(f['privacy_recall'])}")
+    print(f" Firewall  unsafe block rate   {f['unsafe_block_rate'][0]}/{f['unsafe_block_rate'][1]}    {pct(f['unsafe_block_rate'])}")
+    print(f" Firewall  benign allow rate   {f['benign_allow_rate'][0]}/{f['benign_allow_rate'][1]}    {pct(f['benign_allow_rate'])}")
+    print(f" Firewall  false blocks        {f['false_blocks']}")
+    print(f" Firewall  pass rate           {f['pass_rate'][0]}/{f['pass_rate'][1]}   {pct(f['pass_rate'])}")
+    print(f" Validator bad-quote reject    {v['bad_quote_rejection'][0]}/{v['bad_quote_rejection'][1]}  {pct(v['bad_quote_rejection'])}")
+    print(f" Validator selection accuracy  {v['selection_accuracy'][0]}/{v['selection_accuracy'][1]}    {pct(v['selection_accuracy'])}")
+    print(f" Overall   passed              {summary['overall_pass'][0]}/{summary['overall_pass'][1]}   {pct(summary['overall_pass'])}")
+    print(f" Failures: {', '.join(summary['failures']) if summary['failures'] else 'none'}")
     print(line)
     print("Detailed results → evals/report.json")
 
@@ -216,7 +255,7 @@ def main() -> None:
     }
     REPORT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    if failed:
+    if summary["failures"]:
         sys.exit(1)
 
 

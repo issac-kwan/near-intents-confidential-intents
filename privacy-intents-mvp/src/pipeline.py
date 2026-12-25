@@ -2,7 +2,12 @@
 
 Produces a step-by-step trace (one entry per stage) that the demo CLI renders.
 The Validator only runs when the Firewall ALLOWed the intent (or the user
-confirmed a WARN); a BLOCK stops the pipeline before any quote is fetched.
+resolved a WARN); a BLOCK stops the pipeline before any quote is fetched.
+
+WARN resolution is human-in-the-loop: pass an `on_warn(verdict, intent)`
+callback that returns the intent to continue with (e.g. the auto-sanitized
+version) or None to decline. When no callback is given the WARN is
+auto-confirmed with the original intent (scripted/eval friendly).
 """
 from __future__ import annotations
 
@@ -10,11 +15,15 @@ import json
 from dataclasses import dataclass, field
 from typing import Callable
 
+from src import config
 from src.agents.firewall import FirewallAgent, FirewallVerdict
 from src.agents.planner import PlanResult, PlannerAgent
 from src.agents.validator import ValidatorAgent, ValidatorResult
 from src.llm_client import get_llm_client
+from src.models import Intent
 from src.near_intents_adapter import MockNearIntentsAdapter, NearIntentsAdapter
+
+WarnResolver = Callable[[FirewallVerdict, Intent], "Intent | None"]
 
 
 @dataclass
@@ -31,12 +40,13 @@ def run_pipeline(
     *,
     llm=None,
     adapter: NearIntentsAdapter | None = None,
-    confirm_warn: Callable[[FirewallVerdict], bool] | None = None,
+    on_warn: WarnResolver | None = None,
 ) -> PipelineResult:
     """`user_input` is natural-language text or a JSON intent payload (dict).
 
-    `confirm_warn` decides whether a WARN verdict proceeds; when it is None the
-    WARN is auto-confirmed and the trace says so (demo-friendly default).
+    `on_warn(verdict, intent)` decides how a WARN proceeds: return the intent
+    to continue with (original or sanitized) or None to decline. When it is
+    None the WARN is auto-confirmed with the original intent.
     """
     llm = llm or get_llm_client()
     adapter = adapter or MockNearIntentsAdapter()
@@ -57,25 +67,42 @@ def run_pipeline(
     if verdict.decision == "BLOCK":
         return PipelineResult("blocked_by_firewall", plan, verdict, None, steps)
     if verdict.decision == "WARN":
-        if confirm_warn is None:
+        if on_warn is None:
             steps.append(
                 {
                     "step": "user",
                     "title": "User confirmation",
                     "output": {
                         "confirmed": True,
-                        "note": "WARN auto-confirmed for this run (pass confirm_warn to decide manually).",
+                        "sanitized": False,
+                        "note": "WARN auto-confirmed with the original intent "
+                        "(pass on_warn to review/sanitize).",
                     },
                 }
             )
-        elif confirm_warn(verdict):
-            steps.append({"step": "user", "title": "User confirmation", "output": {"confirmed": True}})
         else:
-            steps.append({"step": "user", "title": "User confirmation", "output": {"confirmed": False}})
-            return PipelineResult("awaiting_confirmation", plan, verdict, None, steps)
+            resolution = on_warn(verdict, plan.intent)
+            if resolution is None:
+                steps.append({"step": "user", "title": "User confirmation", "output": {"confirmed": False}})
+                return PipelineResult("awaiting_confirmation", plan, verdict, None, steps)
+            sanitized = resolution.to_dict() != plan.intent.to_dict()
+            plan.intent = resolution
+            steps.append(
+                {
+                    "step": "user",
+                    "title": "User confirmation",
+                    "output": {
+                        "confirmed": True,
+                        "sanitized": sanitized,
+                        **({"sanitized_intent": resolution.to_dict()} if sanitized else {}),
+                    },
+                }
+            )
 
     # ── Agent 3: Validator (quotes + selection + submission) ──────────────────
-    validation = ValidatorAgent(adapter=adapter, llm=llm).evaluate(plan.intent)
+    validation = ValidatorAgent(
+        adapter=adapter, llm=llm, price_sanity=config.PRICE_SANITY_CHECK
+    ).evaluate(plan.intent)
     steps.append(
         {
             "step": "validator",
