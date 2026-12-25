@@ -19,6 +19,7 @@
     "d1:inspect": "tsx --env-file-if-exists=.env scripts/06-inspect.ts",
     "d1:status": "tsx --env-file-if-exists=.env scripts/07-status.ts",
     "d2:demo": "tsx --env-file-if-exists=.env scripts/10-agent-demo.ts",
+    "d3:dashboard": "tsx --env-file-if-exists=.env scripts/20-dashboard.ts",
     "eval": "tsx scripts/eval.ts",
     "test": "vitest run",
     "test:watch": "vitest",

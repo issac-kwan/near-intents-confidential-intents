@@ -54,4 +54,22 @@ describe("TrajectoryLogger", () => {
     expect(logger.events).toHaveLength(2);
     expect(logger.events[1]?.seq).toBe(2);
   });
+
+  it("starts a fresh file when append is false (evals and the offline demo reuse file names)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "trace-append-test-"));
+    try {
+      const file = join(dir, "fixed.jsonl");
+      const first = new TrajectoryLogger({ runId: "fixed", filePath: file, append: false });
+      first.event("run_started", { n: 1 });
+      first.event("run_finished", { n: 1 });
+      const second = new TrajectoryLogger({ runId: "fixed", filePath: file, append: false });
+      second.event("run_started", { n: 2 });
+      second.event("run_finished", { n: 2 });
+      const events = readTrajectory(file);
+      expect(events).toHaveLength(2);
+      expect(events[0]?.n).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

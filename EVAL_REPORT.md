@@ -1,6 +1,6 @@
 # Eval Report — Confidential Agent (Day 2)
 
-Generated: 2026-12-25T11:04:49.697Z
+Generated: 2026-12-25T13:00:47.137Z
 
 Suite: **offline deterministic evals** — each scenario runs the real tool layer, guard and SDK against the local Agent API mock (`src/mock-api.ts`). No LLM judge, no network, no mainnet funds.
 

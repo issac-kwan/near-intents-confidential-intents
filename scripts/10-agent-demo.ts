@@ -109,6 +109,7 @@ async function offlineDemo() {
       policy,
       traceDir: "state/traces",
       runId: "demo_offline",
+      appendTrace: false,
       waitMs: 0,
       maxPolls: 2,
     });

@@ -21,6 +21,8 @@ export type RuntimeOptions = {
   runId?: string;
   /** Disable the on-disk JSONL trajectory (in-memory only) when null. */
   traceFile?: string | null;
+  /** Set false to start a fresh trace file when reusing a fixed run/file name. */
+  appendTrace?: boolean;
   maxPolls?: number;
   waitMs?: number;
   now?: () => number;
@@ -32,7 +34,7 @@ export function createRuntime(options: RuntimeOptions) {
     options.traceFile === undefined
       ? join(options.traceDir ?? "state/traces", `${runId}.jsonl`)
       : options.traceFile;
-  const logger = new TrajectoryLogger({ runId, filePath: traceFile });
+  const logger = new TrajectoryLogger({ runId, filePath: traceFile, append: options.appendTrace });
   const guard = new DeterministicGuard({
     policy: options.policy,
     prices: options.prices ?? priceTable(),

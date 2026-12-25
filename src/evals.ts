@@ -212,7 +212,7 @@ export async function runScenario(
     uncertainFirstSwap: scenario.mock.uncertain_first_swap,
   });
   const trajectoryFile = join(options.traceDir, `${scenario.id}.jsonl`);
-  const logger = new TrajectoryLogger({ runId: `eval_${scenario.id}`, filePath: trajectoryFile });
+  const logger = new TrajectoryLogger({ runId: `eval_${scenario.id}`, filePath: trajectoryFile, append: false });
   const results: unknown[] = [];
   const invariants: CheckOutcome[] = [];
 

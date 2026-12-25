@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -44,11 +44,15 @@ export class TrajectoryLogger {
   private seq = 0;
   private now: () => Date;
 
-  constructor(options: { runId?: string; filePath?: string | null; now?: () => Date } = {}) {
+  constructor(options: { runId?: string; filePath?: string | null; now?: () => Date; append?: boolean } = {}) {
     this.runId = options.runId ?? newRunId();
     this.filePath = options.filePath ?? null;
     this.now = options.now ?? (() => new Date());
-    if (this.filePath) mkdirSync(dirname(this.filePath), { recursive: true });
+    if (this.filePath) {
+      mkdirSync(dirname(this.filePath), { recursive: true });
+      // Runs that reuse a fixed file name (evals, offline demo) start a fresh trajectory.
+      if (options.append === false) writeFileSync(this.filePath, "", "utf8");
+    }
   }
 
   event(type: string, data: Record<string, unknown> = {}): TrajectoryEvent {

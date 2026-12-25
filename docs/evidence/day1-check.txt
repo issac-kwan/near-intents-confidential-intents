@@ -1,0 +1,78 @@
+$ tsx --env-file-if-exists=.env scripts/00-check.ts
+Network:
+{
+  "network": "mainnet",
+  "contract_id": "outlayer.near",
+  "supported_owner_types": [
+    "near",
+    "passkey"
+  ],
+  "status": {
+    "overall": "operational",
+    "checked_at": "2026-12-25T13:02:07.355Z",
+    "components": [
+      {
+        "id": "one_click",
+        "status": "operational",
+        "reason": null,
+        "affects": [
+          "swap",
+          "limit_order",
+          "withdraw",
+          "deposit"
+        ],
+        "since": "2026-12-23T10:00:06.540Z",
+        "checked_at": "2026-12-25T13:02:07.718Z"
+      },
+      {
+        "id": "custody",
+        "status": "operational",
+        "reason": null,
+        "affects": [
+          "swap",
+          "limit_order",
+          "withdraw",
+          "transfer",
+          "shield",
+          "unshield",
+          "deposit",
+          "owner_intents",
+          "balances"
+        ],
+        "since": "2026-12-22T23:10:05.979Z",
+        "checked_at": "2026-12-25T13:02:07.412Z"
+      },
+      {
+        "id": "near",
+        "status": "operational",
+        "reason": null,
+        "affects": [
+          "owner_intents",
+          "balances"
+        ],
+        "since": "2026-12-24T17:56:06.963Z",
+        "checked_at": "2026-12-25T13:02:07.355Z"
+      }
+    ]
+  }
+}
+
+Whoami: {"api_key_id":"eacee8a528a97e24f82c38a906de332aa81f5e8dc8fe2d4b944362191a78354a","tenant_id":"90ab431e406f4dbb76744d4b1be3a7c73049f2f79d636409bb1e1437608369d3"}
+
+Tokens: 266 total, 46 on BSC
+  FOUND   nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near (USDT, bsc, decimals=18, price=0.999509)
+  FOUND   nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near (USDC, bsc, decimals=18, price=0.999801)
+  FOUND   nep141:bnb.omdep.near (BNB, bsc, decimals=18, price=471.72)
+  FOUND   nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near (USDC, base, decimals=6, price=0.999801)
+
+Policy: config/policy.json
+  actions=["swap","transfer","withdraw"] assets=3
+  destinations.mode=only (0 entries)
+  budget.daily_usd=5 max_actions_per_hour=6
+  policy validation: OK
+  policy notes (allowed, informational):
+   - policy.destinations.mode is "only" with an empty list: transfers and withdrawals can never pass
+
+Owner key format: OK (account=ec6b7ba4797d5b2f2aba86e0adc1de542483325883a501300aaf50c26fb8953b, public_key=ed25519:GutGxeY4Jt5tTf6q8mnnyANnJ3dhKXdCoV9doAx3Qfj8)
+
+Next: generate/fund the owner account, then run `AGENT_ALLOW_WRITES=true pnpm d1:create-agent`.

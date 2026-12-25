@@ -2,10 +2,11 @@
 
 An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackathon — NEAR Intents: Confidential Intents** track, built on the **NEAR Intents Agent API** with a confidential account (`confidential: true`).
 
-The repo is deliberately split into two testable layers:
+The repo is deliberately split into three testable layers:
 
 1. **Day 1 — live confidential agent onboarding:** owner-signed agent creation, a grant token (`ngt_…`), a deposit address, a dry quote and a guarded live swap, all using the official `@near-intents-agent-api/sdk` and `near-api-js` owner signing.
 2. **Day 2 — guard + trajectories + deterministic evals:** a fail-closed policy guard, an idempotent tool layer, JSONL trajectory logging (secrets redacted) and a 10-scenario eval suite with exact graders and global invariants. The suite runs offline against a local mock Agent API (`src/mock-api.ts`) and writes [`EVAL_REPORT.md`](EVAL_REPORT.md).
+3. **Day 3 — local operations dashboard:** a zero-dependency, read-only web UI over trajectory JSONL (run list, swaps, guard decisions, timelines), the eval report and live `d1:inspect` data (`pnpm d3:dashboard`).
 
 > **Hackathon:** BNB Privacy Hackathon · **Track:** NEAR Intents — Confidential Intents
 > **Policy under test:** [`config/policy.json`](config/policy.json) — swaps only, USDC (Base) + USDT/BNB (BSC) allowlisted, 2 USDC / 2 USDT / 0.01 BNB per transaction, $5 daily USD budget, 6 actions/hour, no outbound destinations.
@@ -19,9 +20,11 @@ The repo is deliberately split into two testable layers:
 | Public API check (`GET /v1/network`, `GET /v1/tokens`) | **Done** — mainnet operational; **4 target assets found**, including USDT/USDC/BNB on **BSC** (`GET /v1/tokens` lists 46 BSC assets). Evidence: [`docs/evidence/day1-public-check.txt`](docs/evidence/day1-public-check.txt). |
 | Policy JSON + validation | **Done** — strict zod schema, fail-closed loader. |
 | Owner signing (`nep413`, `nep366`) | **Done** — unit tested with injectable access-key provider. |
-| Day 2 guard / tools / trajectory / mock API | **Done** — 62 tests passing. |
+| Day 2 guard / tools / trajectory / mock API | **Done** — 70 tests passing. |
 | Eval suite (10 scenarios) | **Done offline** — **10/10 scenarios, 58/58 grader checks, 30/30 invariants**. See [`EVAL_REPORT.md`](EVAL_REPORT.md). |
-| Live `whoami` / create agent / grant / deposit | **Blocked on secrets** — needs a partner API key + a dedicated owner NEAR account key (see [Live Day 1 runbook](#live-day-1-runbook)). |
+| Day 3 dashboard/UI | **Done** — local read-only dashboard over traces, evals and live inspect (`pnpm d3:dashboard`). |
+| Partner API key + owner key preflight | **Verified live** — `pnpm d1:check` passed against the real API (`whoami`, 266 tokens / 46 BSC, policy + owner key format). Partner API key and a generated dedicated owner key are in local `.env`. |
+| Live `create agent` / grant / deposit | **Blocked on funding** — the generated implicit owner account needs ~0.01 NEAR to activate (`pnpm d1:owner-status`), then `d1:create-agent`, `d1:issue-grant`, and ~10 USDC on Base for `d1:fund`. |
 | Live BSC swap + withdraw | **Not yet executed** — BSC assets are listed by the API; the first guarded swap (`d1:swap`, USDC(Base) → USDT(BSC)) is the live verification step. |
 
 Secrets are never committed: `.env`, `state/` (grant token, guard ledger, traces, generated intents) are gitignored. `.env.example` is the template.
@@ -35,9 +38,10 @@ Requirements: **Node 24+** (SDK engines `>=24`), `pnpm`.
 ```bash
 pnpm install
 pnpm typecheck
-pnpm test          # 62 tests, offline, no network
+pnpm test          # 70 tests, offline, no network
 pnpm eval          # 10-scenario deterministic eval suite → EVAL_REPORT.md
 pnpm d2:demo       # scripted agent session through the guard + trajectory (mock API)
+pnpm d3:dashboard  # local read-only dashboard at http://127.0.0.1:4173
 ```
 
 `pnpm d2:demo` starts the local mock Agent API, funds the agent with 10 USDC, then runs:
@@ -68,17 +72,20 @@ src/
   client.ts                 SDK client factory (partner key, delegated grant client)
   signing.ts                loadOwner, NEP-413 grant signatures, NEP-366 delegate-action signing
   owner-flow.ts             generate intent → persist → owner signs → submit → poll status
+  inspect.ts                read-only agent inspection shared by d1:inspect and the dashboard
   guard-state.ts            atomic persistent JSON state (0600) for the guard ledger
   guard.ts                  DeterministicGuard: policy-as-code, fail-closed, idempotency
   tools.ts                  AgentTools: read tools + guarded execute_swap/transfer/withdraw
   trajectory.ts             TrajectoryLogger (JSONL, redaction), readTrajectory
   runtime.ts                wires guard + tools + trajectory; live policy resolution
+  dashboard.ts              Day 3 read-only dashboard view models, renderers and HTTP server
   state.ts                  local state helpers (agent/grant/deposit/intent files)
   mock-api.ts               local mock Agent API compatible with the real SDK (offline tests/evals)
   evals.ts                  scenario schema, harness, graders, invariants, report renderer
 
 scripts/
-  00-check.ts               network/whoami/tokens check + BSC asset confirmation + policy check
+  00-check.ts               network/whoami/tokens check + BSC asset confirmation + policy + owner key format
+  00-new-owner.ts           generates a dedicated owner keypair into .env; --status checks on-chain activation
   01-create-agent.ts        owner-signed agent_create (NEP-366)
   02-issue-grant.ts         owner-signed grant_issue (NEP-413 over the credential commitment)
   03-fund.ts                one-time deposit address (no grant needed)
@@ -87,6 +94,7 @@ scripts/
   06-inspect.ts             agent, policy + usage, balances, grants
   07-status.ts              follow a correlation id (read-only)
   10-agent-demo.ts          Day 2 offline (default) or live (--live) scripted session
+  20-dashboard.ts           Day 3 local read-only dashboard server (`pnpm d3:dashboard`)
   eval.ts                   runs the eval suite and writes EVAL_REPORT.md
 
 tests/
@@ -97,7 +105,8 @@ tests/
   trajectory.test.ts        JSONL ordering and secret redaction
   helpers.test.ts           amount, env, policy schema, SDK client headers
   evals.test.ts             scenario schema, $ref resolution, full suite determinism
-  scripts.test.ts           Day 1 scripts 00/02/03/04/05/06/07 spawned end-to-end against the mock
+  dashboard.test.ts         trace parsing/summaries, HTML escaping, routes, markdown, live states
+  scripts.test.ts           Day 1 scripts 00/02/03/04/05/06/07 and new-owner spawned end-to-end against the mock
 ```
 
 ### Execution flow
@@ -195,6 +204,33 @@ Current result: **10/10 scenarios passed · 58/58 grader checks · 30/30 invaria
 | S10 | Fail closed on malformed amounts, bad keys and unlisted destinations | fail_closed |
 
 To add a scenario, append one JSON line to `evals/scenarios.jsonl` (strict schema in `src/evals.ts`) and update the expected count in `tests/evals.test.ts` if the total changes. Keep scenarios deterministic: the eval harness pins a fixed clock (`EVAL_EPOCH_MS`) and uses deterministic mock prices.
+
+---
+
+## Day 3 dashboard (local UI)
+
+A zero-dependency, **read-only** local web UI over the agent's artifacts:
+
+```bash
+pnpm d3:dashboard                 # http://127.0.0.1:4173 (localhost only by default)
+pnpm d3:dashboard --port=4173     # optional: --host=127.0.0.1
+```
+
+| Route | What it shows |
+| --- | --- |
+| `/` | Run list for every `*.jsonl` under `TRACE_DIR` (default `state/traces`): kind (`eval` / `demo` / `live`), started time, duration, tool calls, guard allow/deny, live swaps (SUCCESS / dispatched), final status, plus totals and eval metrics. |
+| `/runs/<file>?session=N` | One trace session: summary cards, swap table (origin/destination/amount/correlation id/idempotency key/replay), guard-decision table with denial codes/reasons, and an ordered event timeline with expandable JSON. |
+| `/eval` | Rendered `EVAL_REPORT.md` with scenario/grader/invariant metrics. |
+| `/live` | Read-only live view from the Agent API (same data as `pnpm d1:inspect`: agent, policy revision/usage, balances, grant metadata) when `NEAR_INTENTS_AGENT_API_KEY` and `AGENT_ID` are configured; otherwise a clear "not configured" notice. |
+| `/healthz` | `{"ok":true}` for readiness checks. |
+
+Design notes:
+
+- **Local & read-only:** binds `127.0.0.1` by default; only `GET`/`HEAD` are accepted (writes get `405`); CSP `default-src 'none'` and no external assets or CDNs; every dynamic value is HTML-escaped and trace file names are path-traversal checked.
+- **No secrets rendered:** `.env` values and grant tokens are never read into templates; live errors show structured SDK error info only.
+- **Fresh traces:** `pnpm eval` and the offline `d2:demo` overwrite their fixed trajectory files instead of appending, so the dashboard shows one clean session per file. The parser still splits concatenated sessions on `seq` resets and tolerates malformed lines.
+- Tests: `tests/dashboard.test.ts` covers summaries, multi-session parsing, escaping/XSS, traversal/405 handling, markdown rendering, live configured/error states and `/healthz`.
+- Screenshots from the offline demo/eval run: [`docs/evidence/day3-dashboard.png`](docs/evidence/day3-dashboard.png), [`day3-run-demo.png`](docs/evidence/day3-run-demo.png), [`day3-evals.png`](docs/evidence/day3-evals.png).
 
 ---
 
@@ -322,7 +358,6 @@ Withdrawals are disabled by the empty destination list. To test a BSC withdrawal
 
 ## Next steps (Days 3–8)
 
-- Create a minimal dashboard/UI over the trajectory JSONL (run list, guard decisions, swaps, status) and live `d1:inspect` output.
 - Add screenshot/explorer evidence from the live D1 run (`docs/evidence/`), public README, X post, and a short demo video.
 - Add a policy-update script (owner-signed `policy_update`) and an optional allowlisted BSC withdraw demo.
 - Expand evals with more adversarial scenarios (daily/weekly/monthly budgets, price staleness, partial failures, transfer allowlist).
