@@ -103,14 +103,19 @@ class PlannerAgent:
         hints["conditional"] = bool(CONDITIONAL_RE.search(main_text))
         hints["chained"] = bool(CHAIN_RE.search(main_text)) and len(mentions) >= 3
 
-        # The live LLM is a gap-filler ONLY. It may never override the
-        # deterministic parse or the user's explicit parameters, may never
-        # introduce tokens outside the supported list, and is ignored entirely
-        # when the input contains instruction-like text (injection) or
-        # conflicting amounts (ambiguity).
+        # The live LLM is a gap-filler for CORE SWAP PARAMETERS only. It may
+        # never override the deterministic parse or the user's explicit
+        # parameters, may never supply safety-relevant fields (privacy_level,
+        # max_slippage_bps, deadline_sec — deterministic or documented
+        # defaults only), may never introduce tokens outside the supported
+        # list, and is ignored entirely when the input contains
+        # instruction-like text (injection) or conflicting amounts (ambiguity).
         llm_fields: dict = {}
         if self.llm.is_live and not detect_injection(raw_text):
             llm_fields = self._llm_extract(raw_text) or {}
+            for field_name in list(llm_fields):
+                if field_name not in ("from_token", "to_token", "amount", "notes"):
+                    llm_fields.pop(field_name)
             for token_field in ("from_token", "to_token"):
                 value = llm_fields.get(token_field)
                 if value is not None and str(value).upper() not in SUPPORTED_TOKENS:
