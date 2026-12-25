@@ -99,6 +99,13 @@ class PlannerAgent:
         if self.llm.is_live:
             llm_extracted = self._llm_extract(raw_text)
             if llm_extracted:
+                # The LLM may invent tokens outside the supported list (the
+                # deterministic parser never would). Drop them so unsupported
+                # tokens become `needs_input` questions instead of guesses.
+                for token_field in ("from_token", "to_token"):
+                    value = llm_extracted.get(token_field)
+                    if value is not None and str(value).upper() not in SUPPORTED_TOKENS:
+                        llm_extracted.pop(token_field)
                 # Explicit parameters always win over the LLM's guess.
                 provided = {**llm_extracted, **provided}
 

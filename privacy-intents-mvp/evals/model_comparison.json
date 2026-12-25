@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T21:42:20.137131+00:00",
+  "generated_at": "2026-12-25T21:51:35.066226+00:00",
   "cases": 44,
   "providers": [
     {
@@ -74,7 +74,7 @@
       "name": "ollama",
       "status": "ok",
       "cases": 44,
-      "avg_latency_ms": 1.6,
+      "avg_latency_ms": 11950.9,
       "summary": {
         "counts": {
           "planner": 16,
@@ -88,7 +88,7 @@
             16
           ],
           "pass_rate": [
-            16,
+            15,
             16
           ]
         },
@@ -122,10 +122,12 @@
           ]
         },
         "overall_pass": [
-          44,
+          43,
           44
         ],
-        "failures": []
+        "failures": [
+          "P10"
+        ]
       }
     }
   ]
