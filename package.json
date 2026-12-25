@@ -9,6 +9,8 @@
   },
   "scripts": {
     "d1:check": "tsx --env-file-if-exists=.env scripts/00-check.ts",
+    "d1:new-owner": "tsx --env-file-if-exists=.env scripts/00-new-owner.ts",
+    "d1:owner-status": "tsx --env-file-if-exists=.env scripts/00-new-owner.ts --status",
     "d1:create-agent": "tsx --env-file-if-exists=.env scripts/01-create-agent.ts",
     "d1:issue-grant": "tsx --env-file-if-exists=.env scripts/02-issue-grant.ts",
     "d1:fund": "tsx --env-file-if-exists=.env scripts/03-fund.ts",

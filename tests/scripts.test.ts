@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -169,5 +169,36 @@ describe("Day 1 scripts against the local mock API", () => {
     expect(view.policy.revision).toBe(1);
     expect(view.balances.find((b) => b.asset_id === USDC)?.balance_raw).toBe("9000000");
     expect(view.grants.length).toBeGreaterThan(0);
+  });
+});
+
+describe("d1:new-owner", () => {
+  it("generates a dedicated ed25519 owner key, writes .env (0600), and never prints the private key", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "agent-owner-"));
+    const envFile = join(dir, ".env");
+    writeFileSync(envFile, "NEAR_INTENTS_AGENT_API_KEY=dummy\nAGENT_OWNER_ACCOUNT_ID=\nAGENT_OWNER_PRIVATE_KEY=\n");
+    const run = () =>
+      execFileAsync(process.execPath, [TSX_CLI, "scripts/00-new-owner.ts", "--env-file", envFile, "--no-rpc"], {
+        cwd: process.cwd(),
+        env: process.env,
+      });
+    try {
+      const { stdout } = await run();
+      const content = readFileSync(envFile, "utf8");
+      const secret = content.match(/^AGENT_OWNER_PRIVATE_KEY=(ed25519:.+)$/m)?.[1];
+      const account = content.match(/^AGENT_OWNER_ACCOUNT_ID=([0-9a-f]{64})$/m)?.[1];
+      expect(secret).toBeTruthy();
+      expect(account).toBeTruthy();
+      expect(stdout).toContain(account!);
+      expect(stdout).not.toContain(secret!);
+      expect(stdout).not.toContain(secret!.slice("ed25519:".length));
+      const keyPair = KeyPair.fromString(secret! as Parameters<typeof KeyPair.fromString>[0]);
+      expect(account).toBe(Buffer.from(keyPair.getPublicKey().data).toString("hex"));
+      expect(statSync(envFile).mode & 0o777).toBe(0o600);
+
+      await expect(run()).rejects.toThrow(/already has owner credentials/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

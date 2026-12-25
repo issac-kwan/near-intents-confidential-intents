@@ -11,6 +11,7 @@ import { ASSETS } from "../src/assets.js";
 import { ownerClient } from "../src/client.js";
 import { parseEnv } from "../src/env.js";
 import { loadPolicyFile, policyProblems, policyWarnings } from "../src/policy.js";
+import { loadOwner } from "../src/signing.js";
 
 async function main() {
   const env = parseEnv();
@@ -59,7 +60,22 @@ async function main() {
     for (const w of warnings) console.log(`   - ${w}`);
   }
 
-  console.log("\nNext: set owner credentials and AGENT_ALLOW_WRITES=true, then run `pnpm d1:create-agent`.");
+  if (env.AGENT_OWNER_ACCOUNT_ID && env.AGENT_OWNER_PRIVATE_KEY) {
+    try {
+      const { owner } = loadOwner({
+        accountId: env.AGENT_OWNER_ACCOUNT_ID,
+        privateKey: env.AGENT_OWNER_PRIVATE_KEY,
+      });
+      console.log(`\nOwner key format: OK (account=${owner.account_id}, public_key=${owner.public_key})`);
+    } catch (error) {
+      console.log(`\nOwner key format: INVALID — ${error instanceof Error ? error.message : String(error)}`);
+      process.exitCode = 1;
+    }
+  } else {
+    console.log("\nOwner key: not set yet (run `pnpm d1:new-owner` to generate a dedicated owner key)");
+  }
+
+  console.log("\nNext: generate/fund the owner account, then run `AGENT_ALLOW_WRITES=true pnpm d1:create-agent`.");
 }
 
 main().catch((error) => {

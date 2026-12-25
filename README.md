@@ -205,7 +205,7 @@ These steps spend real (tiny) mainnet funds and require secrets the repo does no
 ### 0. Prerequisites
 
 1. **Partner API key** from <https://partners.near-intents.org/> (shown once; valid up to 365 days).
-2. A **dedicated NEAR owner account** with a live **FullAccess keypair** (`ed25519:...`). This account signs owner intents (creating the agent, issuing grants); it does not hold the agent's funds. Use a fresh throwaway account, not your main wallet. The NEP-366 delegate action is gasless (API sponsors gas).
+2. A **dedicated NEAR owner account** with a live **FullAccess keypair** (`ed25519:...`). This account signs owner intents (creating the agent, issuing grants); it does not hold the agent's funds. Use a fresh throwaway account, not your main wallet. The NEP-366 delegate action is gasless (API sponsors gas). See [Create the owner key](#create-the-owner-key) below.
 3. **~10 USDC on Base** to fund the agent's confidential balance (an EVM wallet or exchange withdrawal to the one-time deposit address).
 4. Optional: a **BSC withdrawal address** if you want to enable BSC withdrawals later; leave it empty to keep withdrawals disabled (the policy destination list is empty).
 
@@ -213,9 +213,20 @@ These steps spend real (tiny) mainnet funds and require secrets the repo does no
 cp .env.example .env
 # Edit .env:
 #   NEAR_INTENTS_AGENT_API_KEY=...
-#   AGENT_OWNER_ACCOUNT_ID=your-dedicated-owner.near
-#   AGENT_OWNER_PRIVATE_KEY=ed25519:...
+# Then generate the dedicated owner key automatically:
+pnpm d1:new-owner
 ```
+
+### Create the owner key
+
+`pnpm d1:new-owner` is the easiest way to get both owner variables without touching your main wallet:
+
+1. It generates a fresh **ed25519** keypair locally and writes `AGENT_OWNER_ACCOUNT_ID` and `AGENT_OWNER_PRIVATE_KEY` into `.env` (mode `0600`, never printed, never committed). The account ID is an **implicit NEAR account**: the 64-char hex of the public key.
+2. It prints the new account ID (e.g. `a1b2…` 64 hex chars) and whether it exists on-chain. A fresh implicit account is **not active** until it receives a tiny amount of NEAR.
+3. Send a **small amount of NEAR** (e.g. **0.01 NEAR**, just enough for the account's storage deposit) to that account ID from any NEAR wallet or exchange withdrawal. This activates the account with the generated key as its **FullAccess** key. There is no owner gas cost for creating the agent or issuing a grant (the API sponsors the NEP-366 transaction).
+4. Run `pnpm d1:owner-status` to confirm the account is active with this FullAccess key, and `pnpm d1:check` to validate the key format plus API access. The account is a throwaway owner account and never needs to hold the agent's USDC or BSC funds.
+
+If you already have a dedicated NEAR account (not your main wallet), you may instead paste its account ID and an **`ed25519:...` FullAccess private key** directly into `.env`. Do **not** use a `secp256k1:` key, a public key, or a seed phrase. `pnpm d1:new-owner` refuses to overwrite existing owner values unless you pass `--force`.
 
 ### 1. Check access and BSC asset support
 
