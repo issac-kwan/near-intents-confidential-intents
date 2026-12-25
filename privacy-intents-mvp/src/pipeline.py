@@ -7,7 +7,12 @@ resolved a WARN); a BLOCK stops the pipeline before any quote is fetched.
 WARN resolution is human-in-the-loop: pass an `on_warn(verdict, intent)`
 callback that returns the intent to continue with (e.g. the auto-sanitized
 version) or None to decline. When no callback is given the WARN is
-auto-confirmed with the original intent (scripted/eval friendly).
+auto-confirmed with the original intent — unless the active profile sets
+`require_manual_warn_approval`, in which case the run stops at
+`awaiting_confirmation` (explicit `--yes` opt-in counts as manual approval).
+
+Pass `policy="strict_paranoid"` (or any profile from config/policies.json) to
+select the active profile for this run — the API/UI profile selector.
 """
 from __future__ import annotations
 
@@ -33,6 +38,7 @@ class PipelineResult:
     verdict: FirewallVerdict | None
     validation: ValidatorResult | None
     steps: list[dict] = field(default_factory=list)
+    user_input: str = ""
 
 
 def run_pipeline(
@@ -41,13 +47,18 @@ def run_pipeline(
     llm=None,
     adapter: NearIntentsAdapter | None = None,
     on_warn: WarnResolver | None = None,
+    policy: str | None = None,
 ) -> PipelineResult:
     """`user_input` is natural-language text or a JSON intent payload (dict).
 
     `on_warn(verdict, intent)` decides how a WARN proceeds: return the intent
     to continue with (original or sanitized) or None to decline. When it is
-    None the WARN is auto-confirmed with the original intent.
+    None the WARN is auto-confirmed with the original intent, unless the
+    active profile requires manual approval.
     """
+    if policy is not None:
+        config.set_profile(policy)
+
     llm = llm or get_llm_client()
     adapter = adapter or MockNearIntentsAdapter()
     raw_text = user_input if isinstance(user_input, str) else json.dumps(user_input, sort_keys=True)
@@ -59,15 +70,30 @@ def run_pipeline(
     plan = PlannerAgent(llm).parse(raw_text, provided)
     steps.append({"step": "planner", "title": "Planner — intent extraction", "output": plan.to_dict()})
     if plan.status != "ok" or plan.intent is None:
-        return PipelineResult("needs_input", plan, None, None, steps)
+        return PipelineResult("needs_input", plan, None, None, steps=steps, user_input=raw_text)
 
     # ── Agent 2: Firewall ─────────────────────────────────────────────────────
     verdict = FirewallAgent(llm).evaluate(plan.intent, raw_text)
     steps.append({"step": "firewall", "title": "Firewall — risk review", "output": verdict.to_dict()})
     if verdict.decision == "BLOCK":
-        return PipelineResult("blocked_by_firewall", plan, verdict, None, steps)
+        return PipelineResult("blocked_by_firewall", plan, verdict, None, steps=steps, user_input=raw_text)
     if verdict.decision == "WARN":
         if on_warn is None:
+            if config.REQUIRE_MANUAL_WARN_APPROVAL:
+                steps.append(
+                    {
+                        "step": "user",
+                        "title": "User confirmation",
+                        "output": {
+                            "confirmed": None,
+                            "note": "This profile requires manual approval of WARN decisions "
+                            "and no on_warn handler was provided.",
+                        },
+                    }
+                )
+                return PipelineResult(
+                    "awaiting_confirmation", plan, verdict, None, steps=steps, user_input=raw_text
+                )
             steps.append(
                 {
                     "step": "user",
@@ -84,7 +110,9 @@ def run_pipeline(
             resolution = on_warn(verdict, plan.intent)
             if resolution is None:
                 steps.append({"step": "user", "title": "User confirmation", "output": {"confirmed": False}})
-                return PipelineResult("awaiting_confirmation", plan, verdict, None, steps)
+                return PipelineResult(
+                    "awaiting_confirmation", plan, verdict, None, steps=steps, user_input=raw_text
+                )
             sanitized = resolution.to_dict() != plan.intent.to_dict()
             plan.intent = resolution
             steps.append(
@@ -111,4 +139,4 @@ def run_pipeline(
         }
     )
     final = "submitted" if validation.decision == "selected" else "rejected_all_quotes"
-    return PipelineResult(final, plan, verdict, validation, steps)
+    return PipelineResult(final, plan, verdict, validation, steps=steps, user_input=raw_text)

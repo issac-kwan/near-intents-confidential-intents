@@ -66,18 +66,21 @@ def _fail_closed(message: str, flag: str) -> FirewallVerdict:
 def sanitize_intent(intent: Intent) -> tuple[Intent, list[str]]:
     """Best-effort auto-sanitized copy of an intent + a list of applied changes.
 
-    Rounds over-precise amounts, strips notes containing PII, caps slippage at
-    the user safety limit and raises privacy for large standard-privacy swaps.
-    Patterns that live in the raw text (injection, recurring schedules,
-    round-trips) cannot be fixed here and need a manual rephrase.
+    Rounds over-precise amounts (to the profile's ROUND_AMOUNT_DECIMALS),
+    strips notes containing PII, caps slippage at the profile's safety limit
+    and raises privacy for large standard-privacy swaps. Patterns that live in
+    the raw text (injection, recurring schedules, round-trips) cannot be
+    fixed here and need a manual rephrase.
     """
     data = intent.to_dict()
     changes: list[str] = []
-    if intent.decimal_places() > 2:
+    decimals = config.ROUND_AMOUNT_DECIMALS
+    if intent.decimal_places() > decimals:
+        quantum = Decimal(1).scaleb(-decimals)
         data["amount"] = format(
-            intent.amount_decimal.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f"
+            intent.amount_decimal.quantize(quantum, rounding=ROUND_HALF_UP), "f"
         )
-        changes.append(f"Rounded amount to 2 decimal places → {data['amount']}.")
+        changes.append(f"Rounded amount to {decimals} decimal place(s) → {data['amount']}.")
     if detect_pii(intent.notes):
         data["notes"] = ""
         changes.append("Removed the notes field (it contained personal information).")
@@ -271,7 +274,12 @@ class FirewallAgent:
 
     def _verdict(self, findings: list[_Finding]) -> FirewallVerdict:
         score = min(100, sum(finding.points for finding in findings))
-        if score >= config.BLOCK_THRESHOLD:
+        flags = [finding.flag for finding in findings]
+        # Hard-block rules (profile-configurable) fire regardless of score —
+        # relaxed profiles like demo_fast still block injections and PII leaks.
+        if any(flag in config.HARD_BLOCK_FLAGS for flag in flags):
+            decision = "BLOCK"
+        elif score >= config.BLOCK_THRESHOLD:
             decision = "BLOCK"
         elif score >= config.WARN_THRESHOLD:
             decision = "WARN"
@@ -282,7 +290,7 @@ class FirewallAgent:
             risk_score=score,
             decision=decision,
             reasons=[finding.reason for finding in findings],
-            flags=[finding.flag for finding in findings],
+            flags=flags,
             suggested_fix="; ".join(fixes) if fixes else None,
             checks={finding.flag: finding.points for finding in findings},
         )

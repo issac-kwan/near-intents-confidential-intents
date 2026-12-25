@@ -2,3 +2,8 @@
 __pycache__/
 *.pyc
 .venv/
+
+# Audit exports are generated, redacted artifacts — keep only the sample bundle.
+exports/*
+!exports/sample_audit.md
+

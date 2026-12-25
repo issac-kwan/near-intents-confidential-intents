@@ -66,7 +66,11 @@ class ValidatorAgent:
     def evaluate(self, intent: Intent, quotes: list[Quote] | None = None) -> ValidatorResult:
         if quotes is None:
             quotes = self.adapter.get_quotes(intent)
-        required = REQUIRED_PRIVACY_RATING[intent.privacy_level]
+        intent_required = REQUIRED_PRIVACY_RATING[intent.privacy_level]
+        # Profile floor (e.g. strict_paranoid demands 5/5 regardless of the
+        # intent's own privacy level); None = intent-driven as before.
+        profile_floor = config.MIN_PRIVACY_RATING
+        required = max(intent_required, profile_floor) if profile_floor else intent_required
         reference = self._reference_price(intent)
 
         rejected: list[RejectedQuote] = []

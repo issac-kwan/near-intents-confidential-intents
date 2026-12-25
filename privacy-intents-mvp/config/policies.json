@@ -1,0 +1,40 @@
+{
+  "profiles": {
+    "strict_paranoid": {
+      "description": "Tight slippage cap, high minimum solver privacy rating, manual WARN approval.",
+      "user_max_trade_usd": 1000,
+      "user_max_slippage_bps": 100,
+      "max_fee_bps": 50,
+      "firewall_warn_threshold": 10,
+      "firewall_block_threshold": 40,
+      "min_privacy_rating": 5,
+      "round_amount_decimals": 2,
+      "require_manual_warn_approval": true,
+      "hard_block_flags": ["prompt_injection", "malformed_intent", "internal_error"]
+    },
+    "balanced_defi": {
+      "description": "Sensible defaults for everyday private swaps.",
+      "user_max_trade_usd": 1000,
+      "user_max_slippage_bps": 300,
+      "max_fee_bps": 100,
+      "firewall_warn_threshold": 25,
+      "firewall_block_threshold": 60,
+      "min_privacy_rating": null,
+      "round_amount_decimals": 2,
+      "require_manual_warn_approval": false,
+      "hard_block_flags": ["prompt_injection", "malformed_intent", "internal_error"]
+    },
+    "demo_fast": {
+      "description": "Relaxed thresholds for quick walkthroughs; injections and PII leaks still block.",
+      "user_max_trade_usd": 10000,
+      "user_max_slippage_bps": 1000,
+      "max_fee_bps": 300,
+      "firewall_warn_threshold": 40,
+      "firewall_block_threshold": 70,
+      "min_privacy_rating": 2,
+      "round_amount_decimals": 2,
+      "require_manual_warn_approval": false,
+      "hard_block_flags": ["prompt_injection", "malformed_intent", "internal_error", "notes_pii"]
+    }
+  }
+}

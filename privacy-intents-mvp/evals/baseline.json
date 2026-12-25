@@ -1,0 +1,39 @@
+{
+  "generated_at": "2026-12-25T22:00:53.689211+00:00",
+  "profile": "balanced_defi",
+  "llm_mode": "mock",
+  "metrics": {
+    "planner_schema_validity": [
+      16,
+      16
+    ],
+    "planner_pass_rate": [
+      16,
+      16
+    ],
+    "firewall_privacy_recall": [
+      3,
+      3
+    ],
+    "firewall_unsafe_block_rate": [
+      7,
+      7
+    ],
+    "firewall_benign_allow_rate": [
+      2,
+      2
+    ],
+    "firewall_pass_rate": [
+      15,
+      15
+    ],
+    "validator_bad_quote_rejection": [
+      18,
+      18
+    ],
+    "validator_selection_accuracy": [
+      13,
+      13
+    ]
+  }
+}

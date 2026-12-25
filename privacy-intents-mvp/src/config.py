@@ -1,17 +1,25 @@
-"""Central configuration.
+"""Central configuration + policy-as-code profiles.
 
 Every value has a safe default so the MVP runs with no .env file, no API keys
-and no network access. Values found in `privacy-intents-mvp/.env` (if present)
-override the defaults; real environment variables override .env values.
+and no network access (mock mode). Three swappable profiles live in
+config/policies.json and are selected with `set_profile(name)`:
+
+  - CLI:      run_demo.py --policy strict_paranoid / evals/run_evals.py --policy …
+  - API/UI:   run_pipeline(user_input, policy="strict_paranoid")
+  - Program:  src.config.set_profile("strict_paranoid")
+
+Precedence: profile values < explicit environment variables (from `.env` or
+the shell), so a hardened deployment can still override a profile.
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
 
 def _load_dotenv(path: Path) -> None:
-    """Minimal .env loader (os.environ wins over the file, file wins over code defaults)."""
+    """Minimal .env loader (os.environ wins over the file, file wins over profiles)."""
     if not path.is_file():
         return
     for raw in path.read_text(encoding="utf-8").splitlines():
@@ -39,14 +47,78 @@ def _float(name: str, default: float) -> float:
         return default
 
 
-# ── User-set safety limits (Firewall / Validator) ─────────────────────────────
-USER_MAX_TRADE_USD: float = _float("USER_MAX_TRADE_USD", 1000.0)
-USER_MAX_SLIPPAGE_BPS: int = _int("USER_MAX_SLIPPAGE_BPS", 300)
-MAX_FEE_BPS: int = _int("MAX_FEE_BPS", 100)
+_ROOT = Path(__file__).resolve().parents[1]
+POLICIES_PATH = _ROOT / "config" / "policies.json"
 
-# ── Firewall decision thresholds (risk score 0-100) ───────────────────────────
-WARN_THRESHOLD: int = _int("FIREWALL_WARN_THRESHOLD", 25)
-BLOCK_THRESHOLD: int = _int("FIREWALL_BLOCK_THRESHOLD", 60)
+try:
+    _PROFILES: dict = json.loads(POLICIES_PATH.read_text(encoding="utf-8"))["profiles"]
+except (FileNotFoundError, KeyError):
+    _PROFILES = {}
+
+DEFAULT_PROFILE = "balanced_defi"
+_active_profile = DEFAULT_PROFILE
+
+# Profile setting -> (module/env attribute, parser). The module attribute name
+# matches the environment variable name, so env overrides fall out naturally.
+_PROFILE_SETTINGS = {
+    "user_max_trade_usd": ("USER_MAX_TRADE_USD", float),
+    "user_max_slippage_bps": ("USER_MAX_SLIPPAGE_BPS", int),
+    "max_fee_bps": ("MAX_FEE_BPS", int),
+    "firewall_warn_threshold": ("FIREWALL_WARN_THRESHOLD", int),
+    "firewall_block_threshold": ("FIREWALL_BLOCK_THRESHOLD", int),
+}
+
+# ── Effective settings (mutated by set_profile; read at call time) ────────────
+USER_MAX_TRADE_USD: float = 1000.0
+USER_MAX_SLIPPAGE_BPS: int = 300
+MAX_FEE_BPS: int = 100
+WARN_THRESHOLD: int = 25
+BLOCK_THRESHOLD: int = 60
+MIN_PRIVACY_RATING: int | None = None  # Quote Validator floor (None = intent-driven)
+ROUND_AMOUNT_DECIMALS: int = 2  # sanitizer amount rounding
+REQUIRE_MANUAL_WARN_APPROVAL: bool = False
+HARD_BLOCK_FLAGS: tuple[str, ...] = ("prompt_injection", "malformed_intent", "internal_error")
+
+
+def available_profiles() -> dict[str, str]:
+    """name -> description for every profile in config/policies.json."""
+    return {name: profile.get("description", "") for name, profile in _PROFILES.items()}
+
+
+def active_profile() -> str:
+    return _active_profile
+
+
+def set_profile(name: str, *, allow_env_overrides: bool = True) -> str:
+    """Activate a policy profile. Explicit environment variables still win."""
+    if name not in _PROFILES:
+        raise ValueError(
+            f"unknown profile {name!r}; available: {', '.join(sorted(_PROFILES)) or '(none)'}"
+        )
+    profile = _PROFILES[name]
+    globals()["_active_profile"] = name
+
+    for key, (env_name, parser) in _PROFILE_SETTINGS.items():
+        if key in profile:
+            globals()[env_name] = parser(profile[key])
+        if allow_env_overrides and env_name in os.environ:
+            # Tolerant: keep the current (profile) value if the env string is malformed.
+            fallback = globals()[env_name]
+            try:
+                globals()[env_name] = parser(os.environ[env_name])
+            except (TypeError, ValueError):
+                globals()[env_name] = fallback
+
+    globals()["MIN_PRIVACY_RATING"] = profile.get("min_privacy_rating")
+    globals()["ROUND_AMOUNT_DECIMALS"] = int(profile.get("round_amount_decimals", 2))
+    globals()["REQUIRE_MANUAL_WARN_APPROVAL"] = bool(
+        profile.get("require_manual_warn_approval", False)
+    )
+    globals()["HARD_BLOCK_FLAGS"] = tuple(
+        profile.get("hard_block_flags", ["prompt_injection", "malformed_intent", "internal_error"])
+    )
+    return name
+
 
 # ── Planner defaults (documented; applied only when the user omits a value) ───
 DEFAULT_PRIVACY_LEVEL = "standard"
@@ -54,10 +126,13 @@ DEFAULT_MAX_SLIPPAGE_BPS: int = _int("DEFAULT_MAX_SLIPPAGE_BPS", 50)
 DEFAULT_DEADLINE_SEC: int = _int("DEFAULT_DEADLINE_SEC", 300)
 NOTES_MAX_LENGTH: int = 500
 
-# ── Validator price sanity check (opt-in; read-only, mock fallback offline) ───
+# ── Validator price sanity check (opt-in; read-only, mock fallback offline) ────
 PRICE_SANITY_CHECK: bool = os.environ.get("QUOTE_PRICE_CHECK", "").strip().lower() in (
     "1",
     "true",
     "yes",
     "on",
 )
+
+# Boot with the default profile (env overrides applied on top).
+set_profile(DEFAULT_PROFILE)

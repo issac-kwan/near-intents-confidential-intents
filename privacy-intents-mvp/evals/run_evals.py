@@ -7,13 +7,19 @@ Evaluates each agent independently against evals/cases.json:
                Benign Allow Rate (false-positive guard), false blocks
   - Validator: Bad Quote Rejection Rate, Best Quote Selection Accuracy
 
-Prints a summary to the terminal, writes detailed results to evals/report.json
-and exits non-zero if any case fails (regression gate). The LLM is forced to
-the deterministic mock so results are reproducible; `evaluate_cases`/`summarize`
-are importable so evals/compare_models.py can reuse them for other models.
+Prints a summary to the terminal, writes detailed results (redacted via
+src/telemetry.py) to evals/report.json and exits non-zero if any case fails.
+The LLM is forced to the deterministic mock so results are reproducible;
+`evaluate_cases`/`summarize` are importable so evals/compare_models.py and
+evals/gate.py can reuse them.
+
+The 44-case suite is calibrated for the `balanced_defi` profile (the default).
+Other profiles intentionally change thresholds — run with `--policy` to see
+the differences; evals/gate.py refuses to compare across profiles.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from datetime import datetime, timezone
@@ -23,7 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src import config  # noqa: E402
+from src import config, telemetry  # noqa: E402
 from src.agents.firewall import FirewallAgent  # noqa: E402
 from src.agents.planner import PlannerAgent  # noqa: E402
 from src.agents.validator import ValidatorAgent  # noqa: E402
@@ -215,6 +221,17 @@ def pct(pair: list[int]) -> str:
 # ── CLI entry point ──────────────────────────────────────────────────────────
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Deterministic eval suite for the 3-agent pipeline")
+    parser.add_argument(
+        "--policy",
+        default=config.DEFAULT_PROFILE,
+        choices=sorted(config.available_profiles()),
+        help=f"policy profile to run under (default: {config.DEFAULT_PROFILE}); "
+        "the suite is calibrated for balanced_defi",
+    )
+    args = parser.parse_args()
+    config.set_profile(args.policy)
+
     cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
     records = evaluate_cases(cases)  # deterministic mock LLM
     summary = summarize(records)
@@ -224,7 +241,10 @@ def main() -> None:
 
     line = "═" * 64
     print(line)
-    print(f" EVAL REPORT — {summary['counts']['total']} cases (llm=mock, deterministic)")
+    print(
+        f" EVAL REPORT — {summary['counts']['total']} cases "
+        f"(llm=mock, profile={config.active_profile()})"
+    )
     print(line)
     print(f" Planner   schema validity     {p['schema_validity'][0]}/{p['schema_validity'][1]}   {pct(p['schema_validity'])}")
     print(f" Planner   pass rate           {p['pass_rate'][0]}/{p['pass_rate'][1]}   {pct(p['pass_rate'])}")
@@ -243,6 +263,7 @@ def main() -> None:
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "llm_mode": "mock",
+        "profile": config.active_profile(),
         "thresholds": {
             "user_max_trade_usd": config.USER_MAX_TRADE_USD,
             "user_max_slippage_bps": config.USER_MAX_SLIPPAGE_BPS,
@@ -253,7 +274,11 @@ def main() -> None:
         "summary": summary,
         "cases": records,
     }
-    REPORT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    # Saved reports are redacted by design: no PII, secrets or exact
+    # identifying amounts ever land on disk (see src/telemetry.py).
+    REPORT_PATH.write_text(
+        json.dumps(telemetry.redact(report), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 
     if summary["failures"]:
         sys.exit(1)

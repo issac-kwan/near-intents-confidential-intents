@@ -33,6 +33,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from src.llm_client import MockLLMClient, OpenAICompatibleClient  # noqa: E402
+from src import telemetry  # noqa: E402
 import run_evals as harness  # noqa: E402
 
 REPORT_PATH = Path(__file__).resolve().parent / "model_comparison.json"
@@ -173,7 +174,10 @@ def main() -> None:
         "cases": len(cases),
         "providers": results,
     }
-    REPORT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    # Saved reports are redacted by design (see src/telemetry.py).
+    REPORT_PATH.write_text(
+        json.dumps(telemetry.redact(report), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     print(f"\nDetailed results → {REPORT_PATH}")
 
 

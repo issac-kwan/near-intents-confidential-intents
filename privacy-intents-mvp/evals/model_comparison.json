@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T21:51:35.066226+00:00",
+  "generated_at": "2026-12-25T21:58:37.663845+00:00",
   "cases": 44,
   "providers": [
     {
@@ -74,7 +74,7 @@
       "name": "ollama",
       "status": "ok",
       "cases": 44,
-      "avg_latency_ms": 11950.9,
+      "avg_latency_ms": 8662.0,
       "summary": {
         "counts": {
           "planner": 16,
@@ -126,7 +126,7 @@
           44
         ],
         "failures": [
-          "P10"
+          "P01"
         ]
       }
     }

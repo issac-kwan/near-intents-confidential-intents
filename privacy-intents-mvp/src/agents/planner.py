@@ -3,8 +3,10 @@
 Converts a natural-language request (or a partial JSON payload) into a strict,
 validated Intent, or asks for the missing pieces. Deterministic by default; a
 live LLM (via src.llm_client) may help extract parameters from free text, but
-its output is merged behind explicitly provided parameters and still passes
-the same strict validation.
+only as a gap-filler: it never overrides the deterministic parse or explicit
+parameters, never introduces unsupported tokens, and is ignored entirely on
+injected or ambiguous input. Everything still passes the same strict
+validation.
 
 Adversarial handling:
 - A trailing `notes:` section is quarantined: parameters are never parsed from
@@ -96,25 +98,31 @@ class PlannerAgent:
                 extracted_notes = notes_match.group(1).strip()
                 main_text = raw_text[: notes_match.start()].strip()
 
-        if self.llm.is_live:
-            llm_extracted = self._llm_extract(raw_text)
-            if llm_extracted:
-                # The LLM may invent tokens outside the supported list (the
-                # deterministic parser never would). Drop them so unsupported
-                # tokens become `needs_input` questions instead of guesses.
-                for token_field in ("from_token", "to_token"):
-                    value = llm_extracted.get(token_field)
-                    if value is not None and str(value).upper() not in SUPPORTED_TOKENS:
-                        llm_extracted.pop(token_field)
-                # Explicit parameters always win over the LLM's guess.
-                provided = {**llm_extracted, **provided}
-
         extracted, hints = self._extract(main_text)
         mentions = {m.upper() for m in MENTION_RE.findall(main_text)}
         hints["conditional"] = bool(CONDITIONAL_RE.search(main_text))
         hints["chained"] = bool(CHAIN_RE.search(main_text)) and len(mentions) >= 3
 
-        merged = {**extracted, **{k: v for k, v in provided.items() if v not in (None, "")}}
+        # The live LLM is a gap-filler ONLY. It may never override the
+        # deterministic parse or the user's explicit parameters, may never
+        # introduce tokens outside the supported list, and is ignored entirely
+        # when the input contains instruction-like text (injection) or
+        # conflicting amounts (ambiguity).
+        llm_fields: dict = {}
+        if self.llm.is_live and not detect_injection(raw_text):
+            llm_fields = self._llm_extract(raw_text) or {}
+            for token_field in ("from_token", "to_token"):
+                value = llm_fields.get(token_field)
+                if value is not None and str(value).upper() not in SUPPORTED_TOKENS:
+                    llm_fields.pop(token_field)
+            if hints.get("ambiguous_amount"):
+                llm_fields.pop("amount", None)
+
+        merged = {
+            **llm_fields,
+            **extracted,
+            **{k: v for k, v in provided.items() if v not in (None, "")},
+        }
         if extracted_notes is not None and not merged.get("notes"):
             merged["notes"] = extracted_notes
 

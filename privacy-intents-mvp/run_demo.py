@@ -8,11 +8,16 @@ On a Firewall WARN the demo shows a side-by-side diff of the original intent
 vs. the auto-sanitized one (rounded amount, stripped PII notes, capped
 slippage) and offers: [a]pprove safe version / [o]riginal / [c]ancel.
 
+Everything printed or exported passes through the centralized redaction
+pipeline (src/telemetry.py) — exact identifying amounts, PII and secrets are
+masked even in your own terminal.
+
 Usage:
   python3 run_demo.py                       # run the built-in examples
   python3 run_demo.py "Swap 100 USDC to BNB privately"
   python3 run_demo.py --json '{"from_token":"USDC","to_token":"BNB","amount":"100"}'
-  python3 run_demo.py --yes                 # auto-approve the sanitized version on WARN
+  python3 run_demo.py --policy strict_paranoid --export-audit md --yes
+  python3 run_demo.py --live-quotes         # opt-in read-only live reference pricing
 """
 from __future__ import annotations
 
@@ -20,7 +25,10 @@ import argparse
 import json
 import sys
 
+from src import config, telemetry
 from src.agents.firewall import sanitize_intent
+from src.exporters import export_audit
+from src.llm_client import get_llm_client
 from src.models import Intent
 from src.pipeline import run_pipeline
 
@@ -58,16 +66,17 @@ def banner(title: str) -> None:
 
 
 def print_json(obj) -> None:
-    print(json.dumps(obj, indent=2, ensure_ascii=False))
+    # Terminal output is redacted by design (src/telemetry.py).
+    print(json.dumps(telemetry.redact(obj), indent=2, ensure_ascii=False))
 
 
 def _short(value, width: int = 34) -> str:
-    text = str(value)
+    text = telemetry.redact_text(str(value))
     return text if len(text) <= width else text[: width - 1] + "…"
 
 
 def print_diff(original: Intent, sanitized: Intent, changes: list[str]) -> None:
-    print("\nSide-by-side diff (original → sanitized):\n")
+    print("\nSide-by-side diff (original → sanitized, redacted):\n")
     header = f"{'field':<20}{'original':<36}{'sanitized':<36}"
     print(header)
     print("-" * len(header))
@@ -101,6 +110,12 @@ def make_warn_handler(auto: bool):
         print_diff(intent, sanitized, changes)
 
         if auto or not sys.stdin.isatty():
+            if config.REQUIRE_MANUAL_WARN_APPROVAL and not auto:
+                print(
+                    "\nProfile requires manual WARN approval and no --yes was given — "
+                    "declining (awaiting_confirmation)."
+                )
+                return None
             if changes:
                 print("\nNon-interactive run: auto-approving the SANITIZED intent.")
                 return sanitized
@@ -133,23 +148,54 @@ def main() -> None:
     parser.add_argument("text", nargs="*", help="natural-language request (quote it)")
     parser.add_argument("--json", help="direct JSON intent payload")
     parser.add_argument(
-        "--yes", action="store_true", help="auto-approve the sanitized intent on WARN"
+        "--yes", action="store_true", help="auto-approve the sanitized intent on WARN (explicit opt-in)"
+    )
+    parser.add_argument(
+        "--policy",
+        choices=sorted(config.available_profiles()),
+        help="policy profile (default: balanced_defi)",
+    )
+    parser.add_argument(
+        "--export-audit",
+        choices=("md", "json"),
+        help="export a sanitized audit bundle for each run to exports/",
+    )
+    parser.add_argument(
+        "--live-quotes",
+        action="store_true",
+        help="enable read-only live reference pricing (mock fallback offline)",
     )
     args = parser.parse_args()
 
+    if args.policy:
+        config.set_profile(args.policy)
+        print(f"Active policy profile: {config.active_profile()}")
+    if args.live_quotes:
+        config.PRICE_SANITY_CHECK = True
+        print("Live reference pricing enabled (read-only, rate-limited, mock fallback).")
+
     warn_handler = make_warn_handler(args.yes)
+    llm_mode = "live" if get_llm_client().is_live else "mock"
+
+    def execute(label: str, user_input) -> None:
+        display = user_input if isinstance(user_input, str) else json.dumps(user_input)
+        print(f"\nUser input ({label}): {telemetry.redact_text(display)}")
+        result = run_pipeline(user_input, on_warn=warn_handler)
+        show(result)
+        if args.export_audit:
+            path = export_audit(result, fmt=args.export_audit, llm_mode=llm_mode)
+            print(f"Audit bundle → {path}")
 
     if args.json:
-        show(run_pipeline(json.loads(args.json), on_warn=warn_handler))
+        execute("JSON payload", json.loads(args.json))
         return
     if args.text:
-        show(run_pipeline(" ".join(args.text), on_warn=warn_handler))
+        execute("text", " ".join(args.text))
         return
 
     for name, text in EXAMPLES:
         banner(f"EXAMPLE · {name}")
-        print(f'User input: "{text}"')
-        show(run_pipeline(text, on_warn=warn_handler))
+        execute("text", text)
 
 
 if __name__ == "__main__":
