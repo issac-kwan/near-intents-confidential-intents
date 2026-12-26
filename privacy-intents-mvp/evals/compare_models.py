@@ -116,13 +116,13 @@ def pct(pair: list[int]) -> str:
 def main() -> None:
     cases = json.loads(harness.CASES_PATH.read_text(encoding="utf-8"))
     results: list[dict] = []
-    print(f"Comparing {len(cases)} eval cases across {len(PROVIDERS)} providers…\n")
+    print(f"Comparing {len(cases)} eval cases across {len(PROVIDERS)} providers…\n", flush=True)
 
     for provider in PROVIDERS:
         name = provider["name"]
         client, skip_reason = resolve_client(provider)
         if client is None:
-            print(f"· {name}: {skip_reason}")
+            print(f"· {name}: {skip_reason}", flush=True)
             results.append({"name": name, "status": "skipped", "reason": skip_reason})
             continue
         try:
@@ -142,10 +142,11 @@ def main() -> None:
             )
             print(
                 f"· {name}: {summary['overall_pass'][0]}/{summary['overall_pass'][1]} passed "
-                f"in {avg_ms:.1f} ms/case"
+                f"in {avg_ms:.1f} ms/case",
+                flush=True,
             )
         except Exception as exc:  # degrade gracefully — keep comparing the rest
-            print(f"· {name}: error — {exc}")
+            print(f"· {name}: error — {exc}", flush=True)
             results.append({"name": name, "status": "error", "reason": str(exc)})
 
     print("\n| Model | Schema % | Privacy Recall % | Benign Allow % | Quote Accuracy % | Avg Latency ms |")
