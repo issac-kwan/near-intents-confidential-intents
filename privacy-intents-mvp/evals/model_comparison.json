@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-25T22:23:32.288085+00:00",
+  "generated_at": "2026-12-26T13:33:36.904483+00:00",
   "cases": 44,
   "providers": [
     {
       "name": "mock",
       "status": "ok",
       "cases": 44,
-      "avg_latency_ms": 0.1,
+      "avg_latency_ms": 0.2,
       "summary": {
         "counts": {
           "planner": 16,
@@ -74,7 +74,7 @@
       "name": "ollama",
       "status": "ok",
       "cases": 44,
-      "avg_latency_ms": 8049.1,
+      "avg_latency_ms": 7480.2,
       "summary": {
         "counts": {
           "planner": 16,
@@ -88,7 +88,7 @@
             16
           ],
           "pass_rate": [
-            15,
+            16,
             16
           ]
         },
@@ -122,12 +122,10 @@
           ]
         },
         "overall_pass": [
-          43,
+          44,
           44
         ],
-        "failures": [
-          "P01"
-        ]
+        "failures": []
       }
     }
   ]
