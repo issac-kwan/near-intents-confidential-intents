@@ -77,9 +77,11 @@ def sanitize_intent(intent: Intent) -> tuple[Intent, list[str]]:
     decimals = config.ROUND_AMOUNT_DECIMALS
     if intent.decimal_places() > decimals:
         quantum = Decimal(1).scaleb(-decimals)
-        data["amount"] = format(
-            intent.amount_decimal.quantize(quantum, rounding=ROUND_HALF_UP), "f"
-        )
+        rounded = intent.amount_decimal.quantize(quantum, rounding=ROUND_HALF_UP)
+        if rounded <= 0:
+            # Never round a small positive amount down to zero (invalid intent).
+            rounded = quantum
+        data["amount"] = format(rounded, "f")
         changes.append(f"Rounded amount to {decimals} decimal place(s) → {data['amount']}.")
     if detect_pii(intent.notes):
         data["notes"] = ""
@@ -155,7 +157,7 @@ class FirewallAgent:
                 )
             )
 
-        if detect_recurring(raw_text):
+        if detect_recurring(raw_text) or detect_recurring(intent.notes):
             findings.append(
                 _Finding(
                     "recurring_pattern",
@@ -166,7 +168,7 @@ class FirewallAgent:
                 )
             )
 
-        if detect_round_trip(raw_text):
+        if detect_round_trip(raw_text) or detect_round_trip(intent.notes):
             findings.append(
                 _Finding(
                     "round_trip_pattern",

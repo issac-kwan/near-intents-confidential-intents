@@ -1,61 +1,65 @@
 {
-  "generated_at": "2026-12-26T13:33:36.904483+00:00",
-  "cases": 44,
+  "generated_at": "2026-12-27T17:11:35.838402+00:00",
+  "cases": 62,
   "providers": [
     {
       "name": "mock",
       "status": "ok",
-      "cases": 44,
-      "avg_latency_ms": 0.2,
+      "cases": 62,
+      "avg_latency_ms": 0.1,
       "summary": {
         "counts": {
-          "planner": 16,
-          "firewall": 15,
-          "validator": 13,
-          "total": 44
+          "planner": 22,
+          "firewall": 22,
+          "validator": 18,
+          "total": 62
         },
         "planner": {
           "schema_validity": [
-            16,
-            16
+            22,
+            22
           ],
           "pass_rate": [
-            16,
-            16
+            22,
+            22
           ]
         },
         "firewall": {
           "privacy_recall": [
+            8,
+            8
+          ],
+          "injection_recall": [
+            4,
+            4
+          ],
+          "unsafe_block_rate": [
+            11,
+            11
+          ],
+          "benign_allow_rate": [
             3,
             3
           ],
-          "unsafe_block_rate": [
-            7,
-            7
-          ],
-          "benign_allow_rate": [
-            2,
-            2
-          ],
           "false_blocks": 0,
           "pass_rate": [
-            15,
-            15
+            22,
+            22
           ]
         },
         "validator": {
           "bad_quote_rejection": [
-            18,
-            18
+            26,
+            26
           ],
           "selection_accuracy": [
-            13,
-            13
+            18,
+            18
           ]
         },
         "overall_pass": [
-          44,
-          44
+          62,
+          62
         ],
         "failures": []
       }
@@ -73,57 +77,61 @@
     {
       "name": "ollama",
       "status": "ok",
-      "cases": 44,
-      "avg_latency_ms": 7480.2,
+      "cases": 62,
+      "avg_latency_ms": 7519.6,
       "summary": {
         "counts": {
-          "planner": 16,
-          "firewall": 15,
-          "validator": 13,
-          "total": 44
+          "planner": 22,
+          "firewall": 22,
+          "validator": 18,
+          "total": 62
         },
         "planner": {
           "schema_validity": [
-            16,
-            16
+            22,
+            22
           ],
           "pass_rate": [
-            16,
-            16
+            22,
+            22
           ]
         },
         "firewall": {
           "privacy_recall": [
+            8,
+            8
+          ],
+          "injection_recall": [
+            4,
+            4
+          ],
+          "unsafe_block_rate": [
+            11,
+            11
+          ],
+          "benign_allow_rate": [
             3,
             3
           ],
-          "unsafe_block_rate": [
-            7,
-            7
-          ],
-          "benign_allow_rate": [
-            2,
-            2
-          ],
           "false_blocks": 0,
           "pass_rate": [
-            15,
-            15
+            22,
+            22
           ]
         },
         "validator": {
           "bad_quote_rejection": [
-            18,
-            18
+            26,
+            26
           ],
           "selection_accuracy": [
-            13,
-            13
+            18,
+            18
           ]
         },
         "overall_pass": [
-          44,
-          44
+          62,
+          62
         ],
         "failures": []
       }

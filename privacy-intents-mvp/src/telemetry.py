@@ -25,7 +25,8 @@ _REDACTIONS: list[tuple[str, re.Pattern[str], str]] = [
     (
         "credential_assignment",
         re.compile(
-            r"\b(api[_-]?key|secret|password|access[_-]?token|grant[_-]?token|authorization)\b"
+            r"\b(?:api[_-]?key|secret(?:[_-]?key)?|password|passwd|pwd|private[_-]?key|"
+            r"(?:access|grant|refresh|auth|id|session)?[_-]?token|authorization)\b"
             r"['\"]?\s*[:=]\s*['\"]?[A-Za-z0-9+/_\-.]{16,}",
             re.IGNORECASE,
         ),

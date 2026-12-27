@@ -58,14 +58,15 @@ except (FileNotFoundError, KeyError):
 DEFAULT_PROFILE = "balanced_defi"
 _active_profile = DEFAULT_PROFILE
 
-# Profile setting -> (module/env attribute, parser). The module attribute name
-# matches the environment variable name, so env overrides fall out naturally.
+# Profile setting -> (module attribute, env variable, parser). Threshold names
+# differ between the profile keys/env vars (firewall_*) and module attributes
+# (WARN_THRESHOLD / BLOCK_THRESHOLD), so both names are explicit.
 _PROFILE_SETTINGS = {
-    "user_max_trade_usd": ("USER_MAX_TRADE_USD", float),
-    "user_max_slippage_bps": ("USER_MAX_SLIPPAGE_BPS", int),
-    "max_fee_bps": ("MAX_FEE_BPS", int),
-    "firewall_warn_threshold": ("FIREWALL_WARN_THRESHOLD", int),
-    "firewall_block_threshold": ("FIREWALL_BLOCK_THRESHOLD", int),
+    "user_max_trade_usd": ("USER_MAX_TRADE_USD", "USER_MAX_TRADE_USD", float),
+    "user_max_slippage_bps": ("USER_MAX_SLIPPAGE_BPS", "USER_MAX_SLIPPAGE_BPS", int),
+    "max_fee_bps": ("MAX_FEE_BPS", "MAX_FEE_BPS", int),
+    "firewall_warn_threshold": ("WARN_THRESHOLD", "FIREWALL_WARN_THRESHOLD", int),
+    "firewall_block_threshold": ("BLOCK_THRESHOLD", "FIREWALL_BLOCK_THRESHOLD", int),
 }
 
 # ── Effective settings (mutated by set_profile; read at call time) ────────────
@@ -98,16 +99,16 @@ def set_profile(name: str, *, allow_env_overrides: bool = True) -> str:
     profile = _PROFILES[name]
     globals()["_active_profile"] = name
 
-    for key, (env_name, parser) in _PROFILE_SETTINGS.items():
+    for key, (attr, env_name, parser) in _PROFILE_SETTINGS.items():
         if key in profile:
-            globals()[env_name] = parser(profile[key])
+            globals()[attr] = parser(profile[key])
         if allow_env_overrides and env_name in os.environ:
             # Tolerant: keep the current (profile) value if the env string is malformed.
-            fallback = globals()[env_name]
+            fallback = globals()[attr]
             try:
-                globals()[env_name] = parser(os.environ[env_name])
+                globals()[attr] = parser(os.environ[env_name])
             except (TypeError, ValueError):
-                globals()[env_name] = fallback
+                globals()[attr] = fallback
 
     globals()["MIN_PRIVACY_RATING"] = profile.get("min_privacy_rating")
     globals()["ROUND_AMOUNT_DECIMALS"] = int(profile.get("round_amount_decimals", 2))

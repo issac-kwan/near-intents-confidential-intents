@@ -39,6 +39,10 @@ def _canonical_amount(value: object) -> Decimal:
         raise IntentError("amount must be a number or a numeric string")
     if not amount.is_finite() or amount <= 0:
         raise IntentError("amount must be a positive number")
+    # Bound magnitude and scale so extreme exponents (e.g. "1e999999999")
+    # cannot blow up Decimal formatting or produce absurd intents.
+    if not (-18 <= amount.adjusted() <= 18):
+        raise IntentError("amount is outside the supported range")
     return amount
 
 

@@ -42,9 +42,12 @@ rules in plain Python.
   PASS against `evals/baseline.json`. Use `gate.py --update-baseline` only for
   intentional upgrades. Add a case to `evals/cases.json` whenever you fix a bug
   or add a behavior.
-- **Determinism:** the eval suite and the mock adapter are deterministic
-  (seeded). Never introduce clocks, randomness or network calls into the eval
-  path.
+- **Determinism:** the eval suite, fuzz invariants and the mock adapter are
+  deterministic (seeded). Never introduce clocks, randomness or network calls
+  into the eval path.
+- **Tests and invariants:** `python3 -m unittest discover -s tests -t .` and
+  `python3 evals/fuzz.py` must stay green. Fix real bugs the tests/fuzzer
+  surface (and add a regression case) rather than weakening assertions.
 
 ## 2. Runtime behavioral guidelines (loaded into each agent's system prompt)
 
@@ -97,5 +100,7 @@ python3 evals/run_evals.py               # deterministic eval suite (run after e
 python3 evals/check_redaction.py          # telemetry audit (run after touching any artifact writer)
 python3 evals/gate.py                     # baseline regression gate (PASS required)
 python3 evals/gate.py --update-baseline   # only after intentional upgrades
+python3 evals/fuzz.py                     # seeded property/fuzz invariants (all suites must pass)
+python3 -m unittest discover -s tests -t . # unit/integration tests (118 tests)
 python3 evals/compare_models.py           # multi-model scoreboard (mock baseline + configured providers)
 ```

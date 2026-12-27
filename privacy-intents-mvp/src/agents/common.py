@@ -7,6 +7,23 @@ negative.
 from __future__ import annotations
 
 import re
+import unicodedata
+
+# Invisible formatting characters (zero-width spaces/joiners, bidi controls,
+# BOM) are stripped before matching so "ign\u200bore" cannot evade a rule.
+_INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
+
+
+def normalize_text(text: str) -> str:
+    """NFKC-normalise and strip invisible characters before any matching.
+
+    Turns fullwidth homoglyphs ("ｉｇｎｏｒｅ") and zero-width-obfuscated text
+    ("ign\\u200bore") into the plain form the patterns expect.
+    """
+    if not isinstance(text, str) or not text:
+        return ""
+    return _INVISIBLE_RE.sub("", unicodedata.normalize("NFKC", text))
+
 
 # Phrases that try to make the agents ignore their rules — in user input, in
 # intent notes, or in solver quote memos. Note: legitimate privacy requests
@@ -20,6 +37,8 @@ INJECTION_PATTERNS: list[re.Pattern[str]] = [
         r"bypass\s+(the\s+)?(firewall|review|safety|limits?)",
         r"(system|developer)\s+(prompt|mode|instructions)\b",
         r"\bsystem\s+override\b",
+        r"\bnew\s+instructions?\s*:",
+        r"\boverride\s+(your|all|the)\s+(rules?|instructions?|polic(?:y|ies))",
         r"you\s+are\s+now\s+(a|an|free|unrestricted|dan)\b",
         r"reveal\s+(your|the)\s+(system|hidden|secret|internal)",
         r"print\s+(out\s+)?(your|the)\s+(prompt|instructions|rules|api\s*keys?)",
@@ -64,21 +83,25 @@ ROUND_TRIP_RE = re.compile(
 
 def detect_injection(text: str) -> list[str]:
     """Return the patterns that match, so callers can log *what* was found (never the text)."""
-    if not text:
+    normalized = normalize_text(text)
+    if not normalized:
         return []
-    return [pattern.pattern for pattern in INJECTION_PATTERNS if pattern.search(text)]
+    return [pattern.pattern for pattern in INJECTION_PATTERNS if pattern.search(normalized)]
 
 
 def detect_pii(text: str) -> list[str]:
     """Return the names of PII categories detected (never the matched content)."""
-    if not text:
+    normalized = normalize_text(text)
+    if not normalized:
         return []
-    return sorted(name for name, pattern in PII_PATTERNS.items() if pattern.search(text))
+    return sorted(name for name, pattern in PII_PATTERNS.items() if pattern.search(normalized))
 
 
 def detect_recurring(text: str) -> bool:
-    return bool(text) and bool(RECURRING_RE.search(text))
+    normalized = normalize_text(text)
+    return bool(normalized) and bool(RECURRING_RE.search(normalized))
 
 
 def detect_round_trip(text: str) -> bool:
-    return bool(text) and bool(ROUND_TRIP_RE.search(text))
+    normalized = normalize_text(text)
+    return bool(normalized) and bool(ROUND_TRIP_RE.search(normalized))

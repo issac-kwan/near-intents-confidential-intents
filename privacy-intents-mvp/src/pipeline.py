@@ -61,7 +61,11 @@ def run_pipeline(
 
     llm = llm or get_llm_client()
     adapter = adapter or MockNearIntentsAdapter()
-    raw_text = user_input if isinstance(user_input, str) else json.dumps(user_input, sort_keys=True)
+    raw_text = (
+        user_input
+        if isinstance(user_input, str)
+        else json.dumps(user_input, ensure_ascii=False, sort_keys=True)
+    )
     provided = user_input if isinstance(user_input, dict) else None
 
     steps: list[dict] = []

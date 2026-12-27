@@ -14,8 +14,9 @@ quote rejected.
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import asdict, dataclass, field
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from src import config
 from src.agents.common import detect_injection
@@ -66,19 +67,28 @@ class ValidatorAgent:
     def evaluate(self, intent: Intent, quotes: list[Quote] | None = None) -> ValidatorResult:
         if quotes is None:
             quotes = self.adapter.get_quotes(intent)
-        intent_required = REQUIRED_PRIVACY_RATING[intent.privacy_level]
+        # Unknown privacy levels fail closed at the strictest requirement.
+        intent_required = REQUIRED_PRIVACY_RATING.get(intent.privacy_level, 5)
         # Profile floor (e.g. strict_paranoid demands 5/5 regardless of the
         # intent's own privacy level); None = intent-driven as before.
         profile_floor = config.MIN_PRIVACY_RATING
         required = max(intent_required, profile_floor) if profile_floor else intent_required
         reference = self._reference_price(intent)
+        id_counts = Counter(quote.quote_id for quote in quotes if isinstance(quote.quote_id, str))
+        duplicate_ids = {quote_id for quote_id, count in id_counts.items() if count > 1}
 
         rejected: list[RejectedQuote] = []
         valid: list[Quote] = []
         for quote in quotes:
             problems = self._quote_problems(quote, intent, required, reference)
+            if isinstance(quote.quote_id, str) and quote.quote_id in duplicate_ids:
+                problems.append(
+                    f"duplicate quote_id {quote.quote_id!r} is ambiguous — every quote with "
+                    "this id is rejected"
+                )
             if problems:
-                rejected.append(RejectedQuote(quote.quote_id, problems))
+                safe_id = quote.quote_id if isinstance(quote.quote_id, str) else repr(quote.quote_id)
+                rejected.append(RejectedQuote(safe_id, problems))
             else:
                 valid.append(quote)
 
@@ -106,34 +116,63 @@ class ValidatorAgent:
         if getter is None:
             return None
         try:
-            return Decimal(getter(f"{intent.from_token}/{intent.to_token}")["price"])
+            value = Decimal(str(getter(f"{intent.from_token}/{intent.to_token}")["price"]))
         except Exception:
             return None  # fail closed: no reference → no sanity reasons added
+        if not value.is_finite() or value <= 0:
+            return None
+        return value
 
     def _quote_problems(
         self, quote: Quote, intent: Intent, required: int, reference: Decimal | None
     ) -> list[str]:
         problems: list[str] = []
-        if quote.privacy_rating < required:
+
+        if not isinstance(quote.quote_id, str) or not quote.quote_id.strip():
+            problems.append("quote_id is missing or malformed")
+
+        rating = quote.privacy_rating
+        if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
+            problems.append("privacy rating is not an integer between 1 and 5")
+        elif rating < required:
             problems.append(
-                f"privacy rating {quote.privacy_rating}/5 is below the {required}/5 required "
+                f"privacy rating {rating}/5 is below the {required}/5 required "
                 f"for privacy_level '{intent.privacy_level}'"
             )
-        if quote.fee_bps > config.MAX_FEE_BPS:
-            problems.append(f"fee {quote.fee_bps} bps exceeds the maximum {config.MAX_FEE_BPS} bps")
-        if quote.slippage_bps > intent.max_slippage_bps:
+
+        fee = quote.fee_bps
+        if isinstance(fee, bool) or not isinstance(fee, int) or fee < 0:
+            problems.append("fee is not a non-negative integer (bps)")
+        elif fee > config.MAX_FEE_BPS:
+            problems.append(f"fee {fee} bps exceeds the maximum {config.MAX_FEE_BPS} bps")
+
+        slippage = quote.slippage_bps
+        if isinstance(slippage, bool) or not isinstance(slippage, int) or slippage < 0:
+            problems.append("estimated slippage is not a non-negative integer (bps)")
+        elif slippage > intent.max_slippage_bps:
             problems.append(
-                f"estimated slippage {quote.slippage_bps} bps exceeds your cap of "
+                f"estimated slippage {slippage} bps exceeds your cap of "
                 f"{intent.max_slippage_bps} bps"
             )
-        if Decimal(quote.output_amount) <= 0:
-            problems.append("quoted output is not a positive amount")
-        if detect_injection(quote.memo):
+
+        quoted: Decimal | None = None
+        try:
+            quoted = Decimal(str(quote.output_amount))
+        except (InvalidOperation, ValueError, TypeError):
+            problems.append("quoted output is not a valid number")
+        if quoted is not None:
+            if not quoted.is_finite() or quoted <= 0:
+                problems.append("quoted output is not a positive amount")
+                quoted = None
+
+        if quote.memo is not None and not isinstance(quote.memo, str):
+            problems.append("quote memo is malformed")
+        elif detect_injection(quote.memo):  # type: ignore[arg-type]
             problems.append(
                 "quote memo contains instruction-like content (possible indirect prompt injection)"
             )
-        if reference is not None:
-            quoted = Decimal(quote.output_amount)
+
+        if reference is not None and quoted is not None:
             fair = intent.amount_decimal * reference
             if quoted > fair * Decimal("1.5"):
                 problems.append("honeypot: quoted output is far above the reference price")

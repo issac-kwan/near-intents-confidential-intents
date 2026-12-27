@@ -105,11 +105,26 @@ def export_audit(
     out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     path = out / f"audit_{stamp}.{fmt}"
+    suffix = 2
+    while path.exists():
+        # Two exports in the same second must not overwrite each other.
+        path = out / f"audit_{stamp}_{suffix}.{fmt}"
+        suffix += 1
     if fmt == "json":
         path.write_text(json.dumps(bundle, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     else:
         path.write_text(_render_markdown(bundle), encoding="utf-8")
     return path
+
+
+def _md_cell(value: object) -> str:
+    """Make a value safe inside a Markdown table cell."""
+    text = "" if value is None else str(value)
+    return text.replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+
+
+def _md_quote(text: str) -> str:
+    return "\n".join(f"> {line}" if line else ">" for line in str(text).splitlines() or [""])
 
 
 def _render_markdown(bundle: dict) -> str:
@@ -152,8 +167,8 @@ def _render_markdown(bundle: dict) -> str:
         ]
         for row in bundle["diff"]:
             lines.append(
-                f"| {row['field']} | {row['original']} | {row['sanitized']} | "
-                f"{'yes' if row['changed'] else 'no'} |"
+                f"| {_md_cell(row['field'])} | {_md_cell(row['original'])} | "
+                f"{_md_cell(row['sanitized'])} | {'yes' if row['changed'] else 'no'} |"
             )
         lines.append("")
     if bundle["validator"]:
@@ -167,11 +182,18 @@ def _render_markdown(bundle: dict) -> str:
         for quote in validator["quotes"]:
             reasons = "; ".join(quote["reasons"]) or "—"
             lines.append(
-                f"| {quote['quote_id']} | {quote['solver']} | {quote['fee_bps']} | "
-                f"{quote['slippage_bps']} | {quote['output_amount']} | "
-                f"{quote['privacy_rating']}/5 | {quote['verdict']} | {reasons} |"
+                f"| {_md_cell(quote['quote_id'])} | {_md_cell(quote['solver'])} | "
+                f"{_md_cell(quote['fee_bps'])} | {_md_cell(quote['slippage_bps'])} | "
+                f"{_md_cell(quote['output_amount'])} | {_md_cell(quote['privacy_rating'])}/5 | "
+                f"{_md_cell(quote['verdict'])} | {_md_cell(reasons)} |"
             )
-        lines += ["", f"**Decision:** {validator['decision']}", "", f"> {validator['explanation']}", ""]
+        lines += [
+            "",
+            f"**Decision:** {validator['decision']}",
+            "",
+            _md_quote(validator["explanation"]),
+            "",
+        ]
     if bundle["submission"]:
         lines += [
             "## 5. Submission Receipt (mock / dry-run)",

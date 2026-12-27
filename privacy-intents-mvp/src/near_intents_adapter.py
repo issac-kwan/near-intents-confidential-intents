@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import re
 import time
 import urllib.request
 from dataclasses import asdict, dataclass
@@ -120,17 +121,24 @@ def default_adapter() -> NearIntentsAdapter:
 # ── Optional read-only reference price (live with mock fallback) ─────────────
 
 _PRICE_CACHE: dict[str, dict] = {}
-_LIVE_RATE_LIMIT_SEC = 1.0  # min spacing between live fetches (rate-limit guard)
+_PRICE_CACHE_TS: dict[str, float] = {}
+_LIVE_RATE_LIMIT_SEC = 1.0  # min spacing between live fetch attempts (rate-limit guard)
+_FALLBACK_CACHE_TTL_SEC = 60.0  # mock fallbacks are retried after this long
+_PAIR_RE = re.compile(r"^[A-Za-z0-9]+/[A-Za-z0-9]+$")
 _last_live_fetch = 0.0
 
 
 def _binance_spot(symbol: str) -> Decimal:
     """One public spot price from Binance (short timeout). Raises on any
-    failure (offline, rate limit, geo-block) so the caller can fall back."""
+    failure (offline, rate limit, geo-block, malformed price) so the caller
+    can fall back."""
     url = f"https://api.binance.com/api/v3/ticker/price?symbol={symbol}"
     with urllib.request.urlopen(url, timeout=3) as response:
         body = json.load(response)
-    return Decimal(str(body["price"]))
+    price = Decimal(str(body["price"]))
+    if not price.is_finite() or price <= 0:
+        raise ValueError("invalid price from upstream")
+    return price
 
 
 def get_reference_price(token_pair: str) -> dict:
@@ -138,24 +146,31 @@ def get_reference_price(token_pair: str) -> dict:
 
     Opt-in (the Validator uses it only with QUOTE_PRICE_CHECK=true / --live-quotes).
     Tries the live public price first (both legs against USDT on Binance, no
-    API key), rate-limited to one live fetch per second and cached per pair;
-    on ANY failure or rate-limit hit it falls back to the deterministic mock
-    prices, so callers always get a usable answer. Returns:
+    API key), rate-limited to one live fetch attempt per second and cached per
+    pair; on ANY failure or rate-limit hit it falls back to the deterministic
+    mock prices, so callers always get a usable answer. Live prices are cached
+    indefinitely; mock fallbacks are cached for 60s before retrying. Returns:
     {"pair": "USDC/BNB", "price": "<decimal str>", "source": "live"|"mock",
      "fetched_at": "<iso8601>", "fallback_reason": "rate_limited"|"fetch_failed"?}
     """
     global _last_live_fetch
-    from_token, separator, to_token = token_pair.partition("/")
-    if not separator or not from_token or not to_token:
+    if not isinstance(token_pair, str) or not _PAIR_RE.match(token_pair):
         raise ValueError("token_pair must look like 'USDC/BNB'")
+    from_token, to_token = token_pair.split("/")
     key = f"{from_token.upper()}/{to_token.upper()}"
-    if key in _PRICE_CACHE:
-        return _PRICE_CACHE[key]
+    now = time.monotonic()
+    cached = _PRICE_CACHE.get(key)
+    if cached is not None:
+        if cached.get("source") == "live" or (
+            now - _PRICE_CACHE_TS.get(key, 0.0) < _FALLBACK_CACHE_TTL_SEC
+        ):
+            return cached
 
     fetched_at = datetime.now(timezone.utc).isoformat()
-    now = time.monotonic()
     result = None
+    attempted_live = False
     if now - _last_live_fetch >= _LIVE_RATE_LIMIT_SEC:
+        attempted_live = True
         try:
 
             def usd_price(asset: str) -> Decimal:
@@ -165,14 +180,19 @@ def get_reference_price(token_pair: str) -> dict:
                 return _binance_spot(f"{asset}USDT")
 
             price = usd_price(from_token) / usd_price(to_token)
-            _last_live_fetch = time.monotonic()
+            if not price.is_finite() or price <= 0:
+                raise ValueError("invalid computed price")
             result = {"pair": key, "price": format(price, "f"), "source": "live", "fetched_at": fetched_at}
         except Exception:
             result = None
+        finally:
+            # Rate-limit attempts (including failures) so a flaky upstream is
+            # not hammered by repeated quotes.
+            _last_live_fetch = time.monotonic()
     if result is None:
         price_from = Decimal(_MOCK_PRICES.get(from_token.upper(), "1"))
         price_to = Decimal(_MOCK_PRICES.get(to_token.upper(), "1"))
-        reason = "rate_limited" if now - _last_live_fetch < _LIVE_RATE_LIMIT_SEC else "fetch_failed"
+        reason = "fetch_failed" if attempted_live else "rate_limited"
         result = {
             "pair": key,
             "price": format(price_from / price_to, "f"),
@@ -181,4 +201,5 @@ def get_reference_price(token_pair: str) -> dict:
             "fallback_reason": reason,
         }
     _PRICE_CACHE[key] = result
+    _PRICE_CACHE_TS[key] = time.monotonic()
     return result

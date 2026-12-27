@@ -24,17 +24,21 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from src import config
-from src.agents.common import detect_injection
+from src.agents.common import detect_injection, normalize_text
 from src.guidelines import system_prompt
 from src.llm_client import LLMClient, MockLLMClient
 from src.models import Intent, IntentError, validate_intent
 from src.near_intents_adapter import SUPPORTED_TOKENS
 
 TOKEN_RE = r"(?:USDC|USDT|BNB|NEAR|ETH|BTC|SOL)"
-AMOUNT_TOKEN_RE = re.compile(rf"(?<![\d.])(\d+(?:\.\d+)?)\s*({TOKEN_RE})\b", re.IGNORECASE)
+NUMBER_RE = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+"
+AMOUNT_TOKEN_RE = re.compile(rf"(?<![\d.])({NUMBER_RE})\s*({TOKEN_RE})\b", re.IGNORECASE)
 TO_RE = re.compile(rf"\b(?:to|into|for|→|->)\s*({TOKEN_RE})\b", re.IGNORECASE)
 MENTION_RE = re.compile(rf"\b({TOKEN_RE})\b", re.IGNORECASE)
-NOTES_RE = re.compile(r"\bnotes?\s*:\s*(.+)$", re.IGNORECASE)
+# The notes quarantined section may span multiple lines: everything after
+# `notes:` is free text and is never parsed for swap parameters.
+NOTES_RE = re.compile(r"\bnotes?\s*:\s*(.*)$", re.IGNORECASE | re.DOTALL)
+NUMBER_ONLY_RE = re.compile(rf"(?<![\d.])({NUMBER_RE})(?![\d.])")
 CONDITIONAL_RE = re.compile(r"\b(?:if|when|once)\b", re.IGNORECASE)
 CHAIN_RE = re.compile(r"\b(?:and\s+then|then|after\s+that|next|afterwards)\b", re.IGNORECASE)
 PRIVACY_MAX_RE = re.compile(
@@ -79,7 +83,12 @@ class PlannerAgent:
         `provided` holds explicitly given parameters (e.g. a JSON intent
         payload); they always win over anything extracted from text.
         """
-        raw_text = user_input if isinstance(user_input, str) else json.dumps(user_input)
+        raw_text = (
+            user_input
+            if isinstance(user_input, str)
+            else json.dumps(user_input, ensure_ascii=False, sort_keys=True)
+        )
+        raw_text = normalize_text(raw_text)
         provided = dict(provided or {})
         warnings: list[str] = []
         if detect_injection(raw_text):
@@ -118,8 +127,21 @@ class PlannerAgent:
                     llm_fields.pop(field_name)
             for token_field in ("from_token", "to_token"):
                 value = llm_fields.get(token_field)
-                if value is not None and str(value).upper() not in SUPPORTED_TOKENS:
+                if value is None:
+                    continue
+                token = str(value).upper()
+                # Supported token AND actually mentioned in the user's text —
+                # the LLM must never invent a token that is not there.
+                if token not in SUPPORTED_TOKENS or not re.search(
+                    rf"(?<![A-Z0-9]){re.escape(token)}(?![A-Z0-9])", raw_text, re.IGNORECASE
+                ):
                     llm_fields.pop(token_field)
+            if "amount" in llm_fields and not self._amount_is_mentioned(
+                llm_fields.get("amount"), raw_text
+            ):
+                llm_fields.pop("amount", None)
+            if "notes" in llm_fields and not isinstance(llm_fields.get("notes"), str):
+                llm_fields.pop("notes", None)
             if hints.get("ambiguous_amount"):
                 llm_fields.pop("amount", None)
 
@@ -142,10 +164,10 @@ class PlannerAgent:
         out: dict = {}
         hints: dict = {}
         pairs = AMOUNT_TOKEN_RE.findall(text)
-        amounts = {pair[0] for pair in pairs}
+        amounts = {pair[0].replace(",", "") for pair in pairs}
         if amounts:
             if len(amounts) == 1:
-                out["amount"] = pairs[0][0]
+                out["amount"] = pairs[0][0].replace(",", "")
                 out["from_token"] = pairs[0][1]
             else:
                 hints["ambiguous_amount"] = True
@@ -264,6 +286,23 @@ class PlannerAgent:
             return validate_intent(data), [], []
         except IntentError as exc:
             return None, [], [f"The intent is not valid yet: {exc}"]
+
+    @staticmethod
+    def _amount_is_mentioned(value: object, raw_text: str) -> bool:
+        """True only if the LLM's amount actually appears as a number in the input."""
+        try:
+            proposed = Decimal(str(value).replace(",", "").strip())
+        except (ArithmeticError, ValueError):
+            return False
+        if not proposed.is_finite():
+            return False
+        for match in NUMBER_ONLY_RE.findall(raw_text):
+            try:
+                if Decimal(match.replace(",", "")) == proposed:
+                    return True
+            except ArithmeticError:
+                continue
+        return False
 
     # ── optional live-LLM extraction (strictly validated downstream) ─────────
 

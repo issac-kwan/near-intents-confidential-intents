@@ -5,11 +5,13 @@ Compares a candidate eval run (evals/report.json) against evals/baseline.json
 and fails with a non-zero exit code when a metric regresses beyond its
 tolerance:
 
-  - critical safety metrics (Privacy Leak Detection Recall, Unsafe Block
-    Rate, Schema Validity, Bad Quote Rejection, Selection Accuracy):
-    tolerance 0.0 by default — ANY drop fails
+  - critical safety metrics (Privacy Leak Detection Recall, Injection Recall,
+    Unsafe Block Rate, Schema Validity, Bad Quote Rejection, Selection
+    Accuracy): tolerance 0.0 by default — ANY drop fails
   - Benign Allow Rate: tolerance 5% by default (false-positive trade-offs)
   - per-agent pass rates: tolerance 0.0
+  - suite coverage: candidate case counts may grow but never shrink, and a
+    candidate report with any failing case fails the gate
 
 The baseline is seeded automatically from the candidate report when absent.
 Baselines are profile-scoped: gate.py refuses to compare reports produced
@@ -35,6 +37,7 @@ METRIC_PATHS = {
     "planner_schema_validity": ("planner", "schema_validity"),
     "planner_pass_rate": ("planner", "pass_rate"),
     "firewall_privacy_recall": ("firewall", "privacy_recall"),
+    "firewall_injection_recall": ("firewall", "injection_recall"),
     "firewall_unsafe_block_rate": ("firewall", "unsafe_block_rate"),
     "firewall_benign_allow_rate": ("firewall", "benign_allow_rate"),
     "firewall_pass_rate": ("firewall", "pass_rate"),
@@ -44,10 +47,12 @@ METRIC_PATHS = {
 CRITICAL = {
     "planner_schema_validity",
     "firewall_privacy_recall",
+    "firewall_injection_recall",
     "firewall_unsafe_block_rate",
     "validator_bad_quote_rejection",
     "validator_selection_accuracy",
 }
+COUNT_KEYS = ("total", "planner", "firewall", "validator")
 BENIGN = {"firewall_benign_allow_rate"}
 
 
@@ -64,11 +69,14 @@ def rate(pair) -> float:
 
 
 def baseline_document(report: dict) -> dict:
+    summary = report["summary"]
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "profile": report.get("profile", "unknown"),
         "llm_mode": report.get("llm_mode", "mock"),
-        "metrics": flat_metrics(report["summary"]),
+        "case_counts": summary.get("counts", {}),
+        "failures": summary.get("failures", []),
+        "metrics": flat_metrics(summary),
     }
 
 
@@ -121,8 +129,31 @@ def main() -> None:
             "profile change."
         )
         sys.exit(2)
+    report_llm_mode = report.get("llm_mode", "mock")
+    if baseline.get("llm_mode", "mock") != report_llm_mode:
+        print(
+            f"LLM mode mismatch: baseline is '{baseline.get('llm_mode', 'mock')}' but the "
+            f"report is '{report_llm_mode}'. Metrics are not comparable across LLM modes."
+        )
+        sys.exit(2)
 
     failures: list[str] = []
+    candidate_failures = report["summary"].get("failures", [])
+    if candidate_failures:
+        failures.append(
+            f"candidate report has {len(candidate_failures)} failing case(s): "
+            + ", ".join(str(item) for item in candidate_failures)
+        )
+    baseline_counts = baseline.get("case_counts") or {}
+    candidate_counts = report["summary"].get("counts") or {}
+    for key in COUNT_KEYS:
+        if key in baseline_counts and key in candidate_counts:
+            if candidate_counts[key] < baseline_counts[key]:
+                failures.append(
+                    f"suite coverage regression ({key}): {candidate_counts[key]} cases now vs "
+                    f"{baseline_counts[key]} in baseline — do not delete eval cases"
+                )
+
     print(f"{'metric':<34}{'baseline':>12}{'candidate':>12}{'Δ':>10}  status")
     print("-" * 78)
     for name, base_pair in baseline["metrics"].items():
@@ -147,6 +178,14 @@ def main() -> None:
         )
         if not ok:
             failures.append(f"{name} regressed by {drop:.1%} (tolerance {tolerance:.1%})")
+
+    for name in candidate:
+        if name not in baseline["metrics"]:
+            failures.append(
+                f"{name}: present in candidate but missing from baseline — "
+                "run --update-baseline after an intentional metric/case upgrade"
+            )
+            print(f"{name:<34}{'—':>12}{'NEW':>12}{'—':>10}  NEW")
 
     print("-" * 78)
     if failures:
