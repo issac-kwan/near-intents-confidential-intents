@@ -27,6 +27,7 @@ from src.agents.validator import ValidatorAgent, ValidatorResult
 from src.llm_client import get_llm_client
 from src.models import Intent
 from src.near_intents_adapter import MockNearIntentsAdapter, NearIntentsAdapter
+from src.outbound import prepare_outbound_intent
 
 WarnResolver = Callable[[FirewallVerdict, Intent], "Intent | None"]
 
@@ -39,6 +40,9 @@ class PipelineResult:
     validation: ValidatorResult | None
     steps: list[dict] = field(default_factory=list)
     user_input: str = ""
+    llm_mode: str = "mock"  # "mock" | "live"
+    adapter_mode: str = "mock"  # "mock" | "agent_api_dry_run"
+    execution_mode: str = "dry_run_only"  # live execution is never enabled here
 
 
 def run_pipeline(
@@ -61,6 +65,8 @@ def run_pipeline(
 
     llm = llm or get_llm_client()
     adapter = adapter or MockNearIntentsAdapter()
+    llm_mode = "live" if getattr(llm, "is_live", False) else "mock"
+    adapter_mode = getattr(adapter, "mode", "mock")
     raw_text = (
         user_input
         if isinstance(user_input, str)
@@ -74,13 +80,31 @@ def run_pipeline(
     plan = PlannerAgent(llm).parse(raw_text, provided)
     steps.append({"step": "planner", "title": "Planner — intent extraction", "output": plan.to_dict()})
     if plan.status != "ok" or plan.intent is None:
-        return PipelineResult("needs_input", plan, None, None, steps=steps, user_input=raw_text)
+        return PipelineResult(
+            "needs_input",
+            plan,
+            None,
+            None,
+            steps=steps,
+            user_input=raw_text,
+            llm_mode=llm_mode,
+            adapter_mode=adapter_mode,
+        )
 
     # ── Agent 2: Firewall ─────────────────────────────────────────────────────
     verdict = FirewallAgent(llm).evaluate(plan.intent, raw_text)
     steps.append({"step": "firewall", "title": "Firewall — risk review", "output": verdict.to_dict()})
     if verdict.decision == "BLOCK":
-        return PipelineResult("blocked_by_firewall", plan, verdict, None, steps=steps, user_input=raw_text)
+        return PipelineResult(
+            "blocked_by_firewall",
+            plan,
+            verdict,
+            None,
+            steps=steps,
+            user_input=raw_text,
+            llm_mode=llm_mode,
+            adapter_mode=adapter_mode,
+        )
     if verdict.decision == "WARN":
         if on_warn is None:
             if config.REQUIRE_MANUAL_WARN_APPROVAL:
@@ -96,7 +120,14 @@ def run_pipeline(
                     }
                 )
                 return PipelineResult(
-                    "awaiting_confirmation", plan, verdict, None, steps=steps, user_input=raw_text
+                    "awaiting_confirmation",
+                    plan,
+                    verdict,
+                    None,
+                    steps=steps,
+                    user_input=raw_text,
+                    llm_mode=llm_mode,
+                    adapter_mode=adapter_mode,
                 )
             steps.append(
                 {
@@ -115,7 +146,14 @@ def run_pipeline(
             if resolution is None:
                 steps.append({"step": "user", "title": "User confirmation", "output": {"confirmed": False}})
                 return PipelineResult(
-                    "awaiting_confirmation", plan, verdict, None, steps=steps, user_input=raw_text
+                    "awaiting_confirmation",
+                    plan,
+                    verdict,
+                    None,
+                    steps=steps,
+                    user_input=raw_text,
+                    llm_mode=llm_mode,
+                    adapter_mode=adapter_mode,
                 )
             sanitized = resolution.to_dict() != plan.intent.to_dict()
             plan.intent = resolution
@@ -132,9 +170,11 @@ def run_pipeline(
             )
 
     # ── Agent 3: Validator (quotes + selection + submission) ──────────────────
+    # Outbound boundary: strip notes before anything reaches an adapter.
+    outbound_intent = prepare_outbound_intent(plan.intent)
     validation = ValidatorAgent(
         adapter=adapter, llm=llm, price_sanity=config.PRICE_SANITY_CHECK
-    ).evaluate(plan.intent)
+    ).evaluate(outbound_intent)
     steps.append(
         {
             "step": "validator",
@@ -143,4 +183,13 @@ def run_pipeline(
         }
     )
     final = "submitted" if validation.decision == "selected" else "rejected_all_quotes"
-    return PipelineResult(final, plan, verdict, validation, steps=steps, user_input=raw_text)
+    return PipelineResult(
+        final,
+        plan,
+        verdict,
+        validation,
+        steps=steps,
+        user_input=raw_text,
+        llm_mode=llm_mode,
+        adapter_mode=adapter_mode,
+    )

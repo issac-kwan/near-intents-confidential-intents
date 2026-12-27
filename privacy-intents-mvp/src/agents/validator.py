@@ -18,7 +18,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal, InvalidOperation
 
-from src import config
+from src import config, telemetry
 from src.agents.common import detect_injection
 from src.llm_client import LLMClient, MockLLMClient
 from src.models import Intent
@@ -66,7 +66,27 @@ class ValidatorAgent:
 
     def evaluate(self, intent: Intent, quotes: list[Quote] | None = None) -> ValidatorResult:
         if quotes is None:
-            quotes = self.adapter.get_quotes(intent)
+            try:
+                quotes = self.adapter.get_quotes(intent)
+            except Exception as exc:  # noqa: BLE001 — fail closed on any adapter error
+                reason = telemetry.redact_text(str(exc))[:300] or type(exc).__name__
+                return ValidatorResult(
+                    "reject_all",
+                    None,
+                    [],
+                    f"Quote fetch failed — failing closed, nothing was submitted: {reason}",
+                    None,
+                    [],
+                )
+            if not isinstance(quotes, list):
+                return ValidatorResult(
+                    "reject_all",
+                    None,
+                    [],
+                    "Quote fetch returned malformed data — failing closed, nothing was submitted.",
+                    None,
+                    [],
+                )
         # Unknown privacy levels fail closed at the strictest requirement.
         intent_required = REQUIRED_PRIVACY_RATING.get(intent.privacy_level, 5)
         # Profile floor (e.g. strict_paranoid demands 5/5 regardless of the

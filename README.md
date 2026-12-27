@@ -2,7 +2,14 @@
 
 An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackathon — NEAR Intents: Confidential Intents** track, built on the **NEAR Intents Agent API** with a confidential account (`confidential: true`).
 
-The repo is deliberately split into three testable layers:
+> **Two deliverables in this repo — which should I run?**
+>
+> - **Python MVP (primary evaluated demo / hackathon showcase):** [`privacy-intents-mvp/`](privacy-intents-mvp/README.md) — self-contained, stdlib-only 3-agent pipeline with a minimal web UI, 84-case adversarial eval suite, per-category Firewall metrics, baseline gate, outbound privacy boundary, optional **read-only** real Agent API dry quotes, and a threat model. Runs with zero keys, zero network, and is **dry-run only** (no live execution or wallet signing). Start with `cd privacy-intents-mvp && python3 web.py` or `python3 run_demo.py`.
+> - **TypeScript Day 1–3 prototype (below):** the original live-onboarding/guard/dashboard code that uses the official SDK + owner signing. Its offline tests, evals and dashboard pass; live Day 1 steps remain blocked on owner-account funding and a Base USDC balance, so live writes have not been executed. It is kept as the production-path prototype, not required to run the Python MVP.
+>
+> Both parts clearly label mock/simulated components; never commit `.env`, keys or grant tokens.
+
+The TypeScript repo is deliberately split into three testable layers:
 
 1. **Day 1 — live confidential agent onboarding:** owner-signed agent creation, a grant token (`ngt_…`), a deposit address, a dry quote and a guarded live swap, all using the official `@near-intents-agent-api/sdk` and `near-api-js` owner signing.
 2. **Day 2 — guard + trajectories + deterministic evals:** a fail-closed policy guard, an idempotent tool layer, JSONL trajectory logging (secrets redacted) and a 10-scenario eval suite with exact graders and global invariants. The suite runs offline against a local mock Agent API (`src/mock-api.ts`) and writes [`EVAL_REPORT.md`](EVAL_REPORT.md).

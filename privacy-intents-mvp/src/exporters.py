@@ -37,7 +37,7 @@ def _step_output(result: PipelineResult, step_name: str) -> dict | None:
     return None
 
 
-def build_bundle(result: PipelineResult, *, llm_mode: str = "mock") -> dict:
+def build_bundle(result: PipelineResult, *, llm_mode: str | None = None) -> dict:
     planner = _step_output(result, "planner") or {}
     firewall = _step_output(result, "firewall")
     user = _step_output(result, "user")
@@ -69,7 +69,9 @@ def build_bundle(result: PipelineResult, *, llm_mode: str = "mock") -> dict:
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "profile": config.active_profile(),
-        "llm_mode": llm_mode,
+        "llm_mode": llm_mode or result.llm_mode,
+        "adapter_mode": result.adapter_mode,
+        "execution_mode": result.execution_mode,
         "final_status": result.final_status,
         "user_input": result.user_input,
         "planner": planner,
@@ -89,17 +91,30 @@ def build_bundle(result: PipelineResult, *, llm_mode: str = "mock") -> dict:
     }
 
 
+def render_audit(
+    result: PipelineResult,
+    *,
+    fmt: str = "md",
+    llm_mode: str | None = None,
+) -> str:
+    """Return the redacted audit bundle as Markdown or JSON text."""
+    if fmt not in ("md", "json"):
+        raise ValueError("fmt must be 'md' or 'json'")
+    bundle = telemetry.redact(build_bundle(result, llm_mode=llm_mode))
+    if fmt == "json":
+        return json.dumps(bundle, indent=2, ensure_ascii=False) + "\n"
+    return _render_markdown(bundle)
+
+
 def export_audit(
     result: PipelineResult,
     *,
     fmt: str = "md",
     out_dir: str | Path = "exports",
-    llm_mode: str = "mock",
+    llm_mode: str | None = None,
 ) -> Path:
     """Write a redacted audit bundle; returns the file path."""
-    if fmt not in ("md", "json"):
-        raise ValueError("fmt must be 'md' or 'json'")
-    bundle = telemetry.redact(build_bundle(result, llm_mode=llm_mode))
+    text = render_audit(result, fmt=fmt, llm_mode=llm_mode)
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -110,10 +125,7 @@ def export_audit(
         # Two exports in the same second must not overwrite each other.
         path = out / f"audit_{stamp}_{suffix}.{fmt}"
         suffix += 1
-    if fmt == "json":
-        path.write_text(json.dumps(bundle, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    else:
-        path.write_text(_render_markdown(bundle), encoding="utf-8")
+    path.write_text(text, encoding="utf-8")
     return path
 
 
@@ -134,6 +146,8 @@ def _render_markdown(bundle: dict) -> str:
         f"- **generated_at:** {bundle['generated_at']}",
         f"- **profile:** {bundle['profile']}",
         f"- **llm_mode:** {bundle['llm_mode']}",
+        f"- **adapter_mode:** {bundle['adapter_mode']}",
+        f"- **execution_mode:** {bundle['execution_mode']}",
         f"- **final_status:** {bundle['final_status']}",
         "",
         "## 1. User Input (redacted)",
@@ -196,7 +210,7 @@ def _render_markdown(bundle: dict) -> str:
         ]
     if bundle["submission"]:
         lines += [
-            "## 5. Submission Receipt (mock / dry-run)",
+            "## 5. Submission Receipt (dry-run only — no live swap)",
             "",
             "```json",
             json.dumps(bundle["submission"], indent=2, ensure_ascii=False),

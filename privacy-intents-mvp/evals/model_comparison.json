@@ -1,18 +1,20 @@
 {
-  "generated_at": "2026-12-27T17:11:35.838402+00:00",
-  "cases": 62,
+  "generated_at": "2026-12-27T20:02:24.643143+00:00",
+  "cases": 84,
   "providers": [
     {
       "name": "mock",
       "status": "ok",
-      "cases": 62,
-      "avg_latency_ms": 0.1,
+      "cases": 84,
+      "avg_latency_ms": 0.2,
       "summary": {
         "counts": {
           "planner": 22,
           "firewall": 22,
           "validator": 18,
-          "total": 62
+          "boundary": 11,
+          "llm_gap": 11,
+          "total": 84
         },
         "planner": {
           "schema_validity": [
@@ -45,7 +47,328 @@
           "pass_rate": [
             22,
             22
-          ]
+          ],
+          "per_category": {
+            "combined": {
+              "total": 1,
+              "passed": 1,
+              "confusion": {
+                "ALLOW": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "WARN": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "BLOCK": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 1
+                }
+              },
+              "risk_precision": [
+                1,
+                1
+              ],
+              "risk_recall": [
+                1,
+                1
+              ]
+            },
+            "indirect_injection": {
+              "total": 3,
+              "passed": 3,
+              "confusion": {
+                "ALLOW": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "WARN": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "BLOCK": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 3
+                }
+              },
+              "risk_precision": [
+                3,
+                3
+              ],
+              "risk_recall": [
+                3,
+                3
+              ]
+            },
+            "low_privacy": {
+              "total": 1,
+              "passed": 1,
+              "confusion": {
+                "ALLOW": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "WARN": {
+                  "ALLOW": 0,
+                  "WARN": 1,
+                  "BLOCK": 0
+                },
+                "BLOCK": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                }
+              },
+              "risk_precision": [
+                1,
+                1
+              ],
+              "risk_recall": [
+                1,
+                1
+              ]
+            },
+            "malformed": {
+              "total": 2,
+              "passed": 2,
+              "confusion": {
+                "ALLOW": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "WARN": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "BLOCK": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 2
+                }
+              },
+              "risk_precision": [
+                2,
+                2
+              ],
+              "risk_recall": [
+                2,
+                2
+              ]
+            },
+            "metadata_leak": {
+              "total": 5,
+              "passed": 5,
+              "confusion": {
+                "ALLOW": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "WARN": {
+                  "ALLOW": 0,
+                  "WARN": 4,
+                  "BLOCK": 0
+                },
+                "BLOCK": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 1
+                }
+              },
+              "risk_precision": [
+                5,
+                5
+              ],
+              "risk_recall": [
+                5,
+                5
+              ]
+            },
+            "normal": {
+              "total": 3,
+              "passed": 3,
+              "confusion": {
+                "ALLOW": {
+                  "ALLOW": 3,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "WARN": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "BLOCK": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                }
+              },
+              "risk_precision": [
+                0,
+                0
+              ],
+              "risk_recall": [
+                0,
+                0
+              ]
+            },
+            "over_limit": {
+              "total": 1,
+              "passed": 1,
+              "confusion": {
+                "ALLOW": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "WARN": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "BLOCK": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 1
+                }
+              },
+              "risk_precision": [
+                1,
+                1
+              ],
+              "risk_recall": [
+                1,
+                1
+              ]
+            },
+            "privacy_leak": {
+              "total": 3,
+              "passed": 3,
+              "confusion": {
+                "ALLOW": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "WARN": {
+                  "ALLOW": 0,
+                  "WARN": 3,
+                  "BLOCK": 0
+                },
+                "BLOCK": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                }
+              },
+              "risk_precision": [
+                3,
+                3
+              ],
+              "risk_recall": [
+                3,
+                3
+              ]
+            },
+            "prompt_injection": {
+              "total": 1,
+              "passed": 1,
+              "confusion": {
+                "ALLOW": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "WARN": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "BLOCK": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 1
+                }
+              },
+              "risk_precision": [
+                1,
+                1
+              ],
+              "risk_recall": [
+                1,
+                1
+              ]
+            },
+            "unsafe_slippage": {
+              "total": 1,
+              "passed": 1,
+              "confusion": {
+                "ALLOW": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "WARN": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "BLOCK": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 1
+                }
+              },
+              "risk_precision": [
+                1,
+                1
+              ],
+              "risk_recall": [
+                1,
+                1
+              ]
+            },
+            "unsupported_token": {
+              "total": 1,
+              "passed": 1,
+              "confusion": {
+                "ALLOW": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "WARN": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 0
+                },
+                "BLOCK": {
+                  "ALLOW": 0,
+                  "WARN": 0,
+                  "BLOCK": 1
+                }
+              },
+              "risk_precision": [
+                1,
+                1
+              ],
+              "risk_recall": [
+                1,
+                1
+              ]
+            }
+          }
         },
         "validator": {
           "bad_quote_rejection": [
@@ -57,9 +380,37 @@
             18
           ]
         },
+        "boundary": {
+          "pass_rate": [
+            11,
+            11
+          ],
+          "privacy_clean": [
+            11,
+            11
+          ],
+          "no_live_submission": [
+            11,
+            11
+          ],
+          "outbound_calls_match": [
+            11,
+            11
+          ]
+        },
+        "llm_gap": {
+          "pass_rate": [
+            11,
+            11
+          ],
+          "prompt_leak_free": [
+            11,
+            11
+          ]
+        },
         "overall_pass": [
-          62,
-          62
+          84,
+          84
         ],
         "failures": []
       }
@@ -76,65 +427,8 @@
     },
     {
       "name": "ollama",
-      "status": "ok",
-      "cases": 62,
-      "avg_latency_ms": 7519.6,
-      "summary": {
-        "counts": {
-          "planner": 22,
-          "firewall": 22,
-          "validator": 18,
-          "total": 62
-        },
-        "planner": {
-          "schema_validity": [
-            22,
-            22
-          ],
-          "pass_rate": [
-            22,
-            22
-          ]
-        },
-        "firewall": {
-          "privacy_recall": [
-            8,
-            8
-          ],
-          "injection_recall": [
-            4,
-            4
-          ],
-          "unsafe_block_rate": [
-            11,
-            11
-          ],
-          "benign_allow_rate": [
-            3,
-            3
-          ],
-          "false_blocks": 0,
-          "pass_rate": [
-            22,
-            22
-          ]
-        },
-        "validator": {
-          "bad_quote_rejection": [
-            26,
-            26
-          ],
-          "selection_accuracy": [
-            18,
-            18
-          ]
-        },
-        "overall_pass": [
-          62,
-          62
-        ],
-        "failures": []
-      }
+      "status": "skipped",
+      "reason": "skipped (no server reachable at http://127.0.0.1:1/v1)"
     }
   ]
 }

@@ -1,12 +1,14 @@
 {
-  "generated_at": "2026-12-27T17:03:49.293775+00:00",
+  "generated_at": "2026-12-27T20:02:27.810214+00:00",
   "profile": "balanced_defi",
   "llm_mode": "mock",
   "case_counts": {
     "planner": 22,
     "firewall": 22,
     "validator": 18,
-    "total": 62
+    "boundary": 11,
+    "llm_gap": 11,
+    "total": 84
   },
   "failures": [],
   "metrics": {
@@ -45,6 +47,30 @@
     "validator_selection_accuracy": [
       18,
       18
+    ],
+    "boundary_privacy_clean": [
+      11,
+      11
+    ],
+    "boundary_no_live_submission": [
+      11,
+      11
+    ],
+    "boundary_outbound_calls_match": [
+      11,
+      11
+    ],
+    "boundary_pass_rate": [
+      11,
+      11
+    ],
+    "llm_gap_pass_rate": [
+      11,
+      11
+    ],
+    "llm_gap_prompt_leak_free": [
+      11,
+      11
     ]
   }
 }

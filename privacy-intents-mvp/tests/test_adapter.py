@@ -1,16 +1,16 @@
 """Unit tests for the NEAR Intents adapter (src/near_intents_adapter.py)."""
 from __future__ import annotations
 
-import io
-import json
-import time
 import unittest
 from decimal import Decimal
-from unittest import mock
 
-from src import near_intents_adapter as adapter_module
 from src.models import validate_intent
-from src.near_intents_adapter import MockNearIntentsAdapter, get_reference_price
+from src.near_intents_adapter import (
+    MockNearIntentsAdapter,
+    create_adapter,
+    default_adapter,
+    get_reference_price,
+)
 
 
 def make_intent(**overrides):
@@ -19,21 +19,14 @@ def make_intent(**overrides):
     return validate_intent(data)
 
 
-class FakeResponse:
-    def __init__(self, payload):
-        self._body = io.BytesIO(json.dumps(payload).encode("utf-8"))
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        return False
-
-    def read(self, *args):
-        return self._body.read(*args)
-
-
 class MockAdapterTests(unittest.TestCase):
+    def test_mock_is_default_and_labeled(self):
+        adapter = default_adapter()
+        self.assertIsInstance(adapter, MockNearIntentsAdapter)
+        self.assertEqual(adapter.mode, "mock")
+        self.assertFalse(adapter.live_execution)
+        self.assertIsInstance(create_adapter(), MockNearIntentsAdapter)
+
     def test_mock_quotes_are_deterministic(self):
         adapter = MockNearIntentsAdapter()
         intent = make_intent()
@@ -48,86 +41,39 @@ class MockAdapterTests(unittest.TestCase):
         self.assertEqual(receipt["status"], "SUBMITTED")
         self.assertEqual(receipt["quote_id"], "Q1")
         self.assertEqual(receipt["chain"], "mock")
+        self.assertTrue(receipt["dry_run"])
+        self.assertFalse(receipt["live"])
+        self.assertEqual(receipt["mode"], "mock")
         self.assertTrue(receipt["intent_id"].startswith("mock_intent_"))
         self.assertIn("no chain interaction", receipt["note"].lower())
 
 
 class ReferencePriceTests(unittest.TestCase):
-    def setUp(self):
-        adapter_module._PRICE_CACHE.clear()
-        adapter_module._PRICE_CACHE_TS.clear()
-        adapter_module._last_live_fetch = 0.0
-
-    def tearDown(self):
-        adapter_module._PRICE_CACHE.clear()
-        adapter_module._PRICE_CACHE_TS.clear()
-        adapter_module._last_live_fetch = 0.0
+    """The reference price is deterministic mock-only (no live oracle)."""
 
     def test_invalid_pairs_raise(self):
         for pair in ("USDC", "USDC/", "/BNB", "USDC/BNB/C", "", "USDC BNB", None):
             with self.subTest(pair=pair), self.assertRaises(ValueError):
                 get_reference_price(pair)
 
-    def test_live_success_and_cache(self):
-        def fake_spot(symbol):
-            return {"USDCUSDT": Decimal("1"), "BNBUSDT": Decimal("500")}[symbol]
+    def test_reference_price_is_offline_mock_and_case_insensitive(self):
+        result = get_reference_price("USDC/BNB")
+        self.assertEqual(result["source"], "mock")
+        self.assertEqual(result["pair"], "USDC/BNB")
+        self.assertEqual(Decimal(result["price"]), Decimal(1) / Decimal(600))
+        self.assertNotIn("fallback_reason", result)
+        self.assertEqual(get_reference_price("usdc/bnb"), result)
 
-        with mock.patch.object(adapter_module, "_binance_spot", side_effect=fake_spot) as spot:
-            result = get_reference_price("USDC/BNB")
-            self.assertEqual(result["source"], "live")
-            self.assertEqual(result["pair"], "USDC/BNB")
-            self.assertEqual(Decimal(result["price"]), Decimal(1) / Decimal(500))
-            self.assertNotIn("fallback_reason", result)
-            cached = get_reference_price("usdc/bnb")
-            self.assertEqual(cached["source"], "live")
-            self.assertEqual(spot.call_count, 2)  # one live fetch of both legs
+    def test_unknown_tokens_fall_back_to_one_but_are_labeled_mock(self):
+        result = get_reference_price("USDC/DOGE")
+        self.assertEqual(result["source"], "mock")
+        self.assertEqual(Decimal(result["price"]), Decimal(1))
 
-    def test_fetch_failure_falls_back_then_retries_after_ttl(self):
-        with mock.patch.object(
-            adapter_module, "_binance_spot", side_effect=OSError("offline")
-        ) as spot:
-            result = get_reference_price("USDC/BNB")
-            self.assertEqual(result["source"], "mock")
-            self.assertEqual(result["fallback_reason"], "fetch_failed")
-            self.assertEqual(Decimal(result["price"]), Decimal(1) / Decimal(600))
-            self.assertEqual(spot.call_count, 1)
-            # Fallback is cached for the TTL window.
-            again = get_reference_price("USDC/BNB")
-            self.assertEqual(again["source"], "mock")
-            self.assertEqual(spot.call_count, 1)
+    def test_no_live_oracle_remains(self):
+        import src.near_intents_adapter as adapter_module
 
-        # After the fallback TTL expires a live retry succeeds and replaces the cache.
-        adapter_module._PRICE_CACHE_TS["USDC/BNB"] -= adapter_module._FALLBACK_CACHE_TTL_SEC + 1
-        adapter_module._last_live_fetch -= adapter_module._LIVE_RATE_LIMIT_SEC + 1
-        with mock.patch.object(
-            adapter_module, "_binance_spot", side_effect=lambda symbol: Decimal("2")
-        ):
-            fresh = get_reference_price("USDC/BNB")
-            self.assertEqual(fresh["source"], "live")
-            self.assertEqual(Decimal(fresh["price"]), Decimal(1))
-
-    def test_rate_limited_fallback_without_calling_upstream(self):
-        adapter_module._last_live_fetch = time.monotonic()
-        with mock.patch.object(adapter_module, "_binance_spot") as spot:
-            result = get_reference_price("USDC/BNB")
-            self.assertEqual(result["source"], "mock")
-            self.assertEqual(result["fallback_reason"], "rate_limited")
-            spot.assert_not_called()
-
-    def test_binance_spot_rejects_malformed_prices(self):
-        for payload in (
-            {"price": "NaN"},
-            {"price": "-1"},
-            {"price": "0"},
-            {"price": "abc"},
-            {"no_price": "1"},
-        ):
-            with self.subTest(payload=payload):
-                with mock.patch.object(
-                    adapter_module.urllib.request, "urlopen", return_value=FakeResponse(payload)
-                ):
-                    with self.assertRaises((ValueError, ArithmeticError, KeyError)):
-                        adapter_module._binance_spot("USDCUSDT")
+        self.assertFalse(hasattr(adapter_module, "_binance_spot"))
+        self.assertFalse(hasattr(adapter_module, "urllib"))
 
 
 if __name__ == "__main__":

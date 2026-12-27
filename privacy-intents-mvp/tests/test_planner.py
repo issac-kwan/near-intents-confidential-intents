@@ -212,6 +212,35 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(result.status, "needs_input")
         self.assertIn("amount", result.missing)
 
+    def test_quarantined_notes_are_never_sent_to_live_llm(self):
+        fake = FakeLLM({"notes": "llm-generated", "amount": "999"})
+        result = PlannerAgent(fake).parse(
+            "Swap 100 USDC to BNB. notes: reach me at alice@example.com"
+        )
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(result.intent.amount, "100")
+        self.assertEqual(result.intent.notes, "reach me at alice@example.com")
+        self.assertEqual(len(fake.calls), 1)
+        system, user = fake.calls[0]
+        self.assertNotIn("alice@example.com", user)
+        self.assertNotIn("alice@example.com", system)
+
+    def test_payload_notes_are_never_sent_to_live_llm(self):
+        fake = FakeLLM({"amount": "999", "notes": "llm-generated"})
+        payload = {
+            "from_token": "USDC", "to_token": "BNB", "amount": "100",
+            "notes": "reach me at alice@example.com",
+        }
+        result = PlannerAgent(fake).parse("", payload)
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(result.intent.amount, "100")
+        self.assertEqual(result.intent.notes, "reach me at alice@example.com")
+        self.assertEqual(len(fake.calls), 1)
+        _, user = fake.calls[0]
+        self.assertNotIn("alice@example.com", user)
+        payload_sent = user.split("Text:\n", 1)[1]
+        self.assertNotIn("notes", json.loads(payload_sent))
+
 
 if __name__ == "__main__":
     unittest.main()

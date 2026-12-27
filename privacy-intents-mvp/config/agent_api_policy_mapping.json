@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "status": "documented_mapping_not_applied_by_mvp",
+  "description": "Proposed mapping from local policy-as-code profiles to real NEAR Agent API policy objects (SDK Policy schema). The Python MVP only reads this mapping for documentation/tests; it never creates, signs or applies live policies.",
+  "source_profiles": "config/policies.json",
+  "price_assumptions_usd": {
+    "USDC": "1",
+    "USDT": "1",
+    "BNB": "600",
+    "NEAR": "5",
+    "ETH": "3000",
+    "BTC": "60000",
+    "SOL": "150"
+  },
+  "profiles": {
+    "strict_paranoid": {
+      "description": "Swap-only, 3 assets, owner approval + 60s timelock, 4 actions/hour.",
+      "agent_api_policy": {
+        "frozen": false,
+        "actions": [
+          "swap"
+        ],
+        "confidential": true,
+        "owner_approval": true,
+        "assets": [
+          "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near",
+          "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
+          "nep141:bnb.omdep.near"
+        ],
+        "limits": {
+          "per_transaction": {
+            "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near": "1000000000",
+            "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near": "1000000000000000000000",
+            "nep141:bnb.omdep.near": "1666666666666666666"
+          }
+        },
+        "max_actions_per_hour": 4,
+        "destinations": {
+          "mode": "only",
+          "list": []
+        },
+        "budget": {
+          "daily_usd": "1000",
+          "weekly_usd": null,
+          "monthly_usd": null
+        },
+        "timelock_ms": 60000
+      },
+      "mapping_notes": [
+        "actions is swap-only; transfer/withdraw/limit_order are disabled.",
+        "confidential:true enforces the confidential balance route (no public balance exits).",
+        "destinations is an empty allowlist so no withdraw/transfer destination exists.",
+        "limits.per_transaction values are atomic-unit integer strings using verified token decimals.",
+        "per-transaction caps and daily_usd derive from user_max_trade_usd=1000.",
+        "owner_approval:true adds an owner approval gate before execution.",
+        "timelock_ms adds a delay before execution for manual review."
+      ]
+    },
+    "balanced_defi": {
+      "description": "Swap-only, all 7 verified assets, 12 actions/hour, $1,000 daily cap.",
+      "agent_api_policy": {
+        "frozen": false,
+        "actions": [
+          "swap"
+        ],
+        "confidential": true,
+        "owner_approval": false,
+        "assets": [
+          "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near",
+          "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
+          "nep141:bnb.omdep.near",
+          "nep141:wrap.near",
+          "nep141:eth.omft.near",
+          "nep141:btc.omft.near",
+          "nep141:sol.omft.near"
+        ],
+        "limits": {
+          "per_transaction": {
+            "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near": "1000000000",
+            "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near": "1000000000000000000000",
+            "nep141:bnb.omdep.near": "1666666666666666666",
+            "nep141:wrap.near": "200000000000000000000000000",
+            "nep141:eth.omft.near": "333333333333333333",
+            "nep141:btc.omft.near": "1666666",
+            "nep141:sol.omft.near": "6666666666"
+          }
+        },
+        "max_actions_per_hour": 12,
+        "destinations": {
+          "mode": "only",
+          "list": []
+        },
+        "budget": {
+          "daily_usd": "1000",
+          "weekly_usd": null,
+          "monthly_usd": null
+        },
+        "timelock_ms": 0
+      },
+      "mapping_notes": [
+        "actions is swap-only; transfer/withdraw/limit_order are disabled.",
+        "confidential:true enforces the confidential balance route (no public balance exits).",
+        "destinations is an empty allowlist so no withdraw/transfer destination exists.",
+        "limits.per_transaction values are atomic-unit integer strings using verified token decimals.",
+        "per-transaction caps and daily_usd derive from user_max_trade_usd=1000."
+      ]
+    },
+    "demo_fast": {
+      "description": "Swap-only, all 7 verified assets, 50 actions/hour, $10,000 daily cap.",
+      "agent_api_policy": {
+        "frozen": false,
+        "actions": [
+          "swap"
+        ],
+        "confidential": true,
+        "owner_approval": false,
+        "assets": [
+          "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near",
+          "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
+          "nep141:bnb.omdep.near",
+          "nep141:wrap.near",
+          "nep141:eth.omft.near",
+          "nep141:btc.omft.near",
+          "nep141:sol.omft.near"
+        ],
+        "limits": {
+          "per_transaction": {
+            "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near": "10000000000",
+            "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near": "10000000000000000000000",
+            "nep141:bnb.omdep.near": "16666666666666666666",
+            "nep141:wrap.near": "2000000000000000000000000000",
+            "nep141:eth.omft.near": "3333333333333333333",
+            "nep141:btc.omft.near": "16666666",
+            "nep141:sol.omft.near": "66666666666"
+          }
+        },
+        "max_actions_per_hour": 50,
+        "destinations": {
+          "mode": "only",
+          "list": []
+        },
+        "budget": {
+          "daily_usd": "10000",
+          "weekly_usd": null,
+          "monthly_usd": null
+        },
+        "timelock_ms": 0
+      },
+      "mapping_notes": [
+        "actions is swap-only; transfer/withdraw/limit_order are disabled.",
+        "confidential:true enforces the confidential balance route (no public balance exits).",
+        "destinations is an empty allowlist so no withdraw/transfer destination exists.",
+        "limits.per_transaction values are atomic-unit integer strings using verified token decimals.",
+        "per-transaction caps and daily_usd derive from user_max_trade_usd=10000."
+      ]
+    }
+  }
+}

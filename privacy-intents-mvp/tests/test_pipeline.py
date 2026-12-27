@@ -45,6 +45,9 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(result.validation.submission["chain"], "mock")
         self.assertEqual([step["step"] for step in result.steps], ["planner", "firewall", "validator"])
         self.assertEqual(result.user_input, "Swap 100 USDC to BNB privately")
+        self.assertEqual(result.llm_mode, "mock")
+        self.assertEqual(result.adapter_mode, "mock")
+        self.assertEqual(result.execution_mode, "dry_run_only")
 
     def test_blocked_intent_never_reaches_validator(self):
         result = run_pipeline(

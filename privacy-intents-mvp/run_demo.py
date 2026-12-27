@@ -13,11 +13,16 @@ pipeline (src/telemetry.py) — exact identifying amounts, PII and secrets are
 masked even in your own terminal.
 
 Usage:
-  python3 run_demo.py                       # run the built-in examples
+  python3 run_demo.py                       # run the built-in examples (mock mode)
   python3 run_demo.py "Swap 100 USDC to BNB privately"
   python3 run_demo.py --json '{"from_token":"USDC","to_token":"BNB","amount":"100"}'
   python3 run_demo.py --policy strict_paranoid --export-audit md --yes
-  python3 run_demo.py --live-quotes         # opt-in read-only live reference pricing
+  python3 run_demo.py --agent-api "Swap 100 USDC to BNB privately"
+                                            # read-only real Agent API dry quotes
+  python3 run_demo.py --agent-api-status    # whoami / network / tokens smoke check
+
+Mode labels are always printed: LLM mock/live, adapter mock/agent_api_dry_run,
+and execution mode is always DRY-RUN ONLY. Live execution is never enabled.
 """
 from __future__ import annotations
 
@@ -28,8 +33,8 @@ import sys
 from src import config, telemetry
 from src.agents.firewall import sanitize_intent
 from src.exporters import export_audit
-from src.llm_client import get_llm_client
 from src.models import Intent
+from src.near_intents_adapter import create_adapter
 from src.pipeline import run_pipeline
 
 EXAMPLES = [
@@ -41,8 +46,8 @@ EXAMPLES = [
 ]
 
 FINAL_NOTES = {
-    "submitted": "Intent submitted successfully.",
-    "rejected_all_quotes": "No quote met the thresholds — nothing was submitted.",
+    "submitted": "Dry-run receipt produced (selected quote) — no live swap was executed.",
+    "rejected_all_quotes": "No quote met the thresholds — nothing was submitted (dry-run only).",
     "blocked_by_firewall": "Blocked by the Firewall before any quote was fetched.",
     "needs_input": "The Planner needs more information before an intent can be built.",
     "awaiting_confirmation": "Waiting for your confirmation of the WARN decision.",
@@ -134,12 +139,21 @@ def make_warn_handler(auto: bool):
     return handler
 
 
+def print_mode(result) -> None:
+    print(
+        f"MODE: llm={result.llm_mode} · adapter={result.adapter_mode} · "
+        f"execution={result.execution_mode.upper()} (no live trades)"
+    )
+
+
 def show(result) -> None:
+    print_mode(result)
     for index, step in enumerate(result.steps, start=1):
         banner(f"STEP {index} · {step['title']}")
         print_json(step["output"])
     banner("FINAL")
     print(f"final_status: {result.final_status}")
+    print_mode(result)
     print(FINAL_NOTES.get(result.final_status, ""))
 
 
@@ -161,29 +175,48 @@ def main() -> None:
         help="export a sanitized audit bundle for each run to exports/",
     )
     parser.add_argument(
-        "--live-quotes",
+        "--agent-api",
         action="store_true",
-        help="enable read-only live reference pricing (mock fallback offline)",
+        help="use the read-only NEAR Agent API dry-quote adapter (requires API key + AGENT_ID); "
+        "still never submits a live swap",
+    )
+    parser.add_argument(
+        "--agent-api-status",
+        action="store_true",
+        help="check Agent API whoami/network/tokens and exit (read-only, no secrets printed)",
     )
     args = parser.parse_args()
 
     if args.policy:
         config.set_profile(args.policy)
         print(f"Active policy profile: {config.active_profile()}")
-    if args.live_quotes:
-        config.PRICE_SANITY_CHECK = True
-        print("Live reference pricing enabled (read-only, rate-limited, mock fallback).")
+
+    adapter = create_adapter("agent_api" if (args.agent_api or args.agent_api_status) else "mock")
+    if args.agent_api or args.agent_api_status:
+        if not getattr(adapter, "api_key", "") or not getattr(adapter, "agent_id", ""):
+            print(
+                "Agent API mode requires NEAR_INTENTS_AGENT_API_KEY and AGENT_ID in .env "
+                "(dry-run only; no grant token is needed).",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+    if args.agent_api_status:
+        try:
+            print_json(adapter.preflight())
+        except Exception as exc:  # noqa: BLE001
+            print(f"Agent API preflight failed: {telemetry.redact_text(str(exc))}", file=sys.stderr)
+            sys.exit(1)
+        return
 
     warn_handler = make_warn_handler(args.yes)
-    llm_mode = "live" if get_llm_client().is_live else "mock"
 
     def execute(label: str, user_input) -> None:
         display = user_input if isinstance(user_input, str) else json.dumps(user_input)
         print(f"\nUser input ({label}): {telemetry.redact_text(display)}")
-        result = run_pipeline(user_input, on_warn=warn_handler)
+        result = run_pipeline(user_input, on_warn=warn_handler, adapter=adapter)
         show(result)
         if args.export_audit:
-            path = export_audit(result, fmt=args.export_audit, llm_mode=llm_mode)
+            path = export_audit(result, fmt=args.export_audit)
             print(f"Audit bundle → {path}")
 
     if args.json:

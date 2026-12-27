@@ -4,8 +4,11 @@
 Evaluates each agent independently against evals/cases.json:
   - Planner:   Schema Validity Rate, expected-outcome pass rate
   - Firewall:  Privacy Leak Detection Recall, Unsafe Request Block Rate,
-               Benign Allow Rate (false-positive guard), false blocks
+               Benign Allow Rate (false-positive guard), false blocks,
+               per-category confusion matrices + risk precision/recall
   - Validator: Bad Quote Rejection Rate, Best Quote Selection Accuracy
+  - Boundary:  outbound privacy boundary + read-only Agent API adapter
+               (fake in-process HTTP transport; zero network, dry-run only)
 
 Prints a summary to the terminal, writes detailed results (redacted via
 src/telemetry.py) to evals/report.json and exits non-zero if any case fails.
@@ -13,9 +16,10 @@ The LLM is forced to the deterministic mock so results are reproducible;
 `evaluate_cases`/`summarize` are importable so evals/compare_models.py and
 evals/gate.py can reuse them.
 
-The 44-case suite is calibrated for the `balanced_defi` profile (the default).
+The suite is calibrated for the `balanced_defi` profile (the default).
 Other profiles intentionally change thresholds — run with `--policy` to see
-the differences; evals/gate.py refuses to compare across profiles.
+the differences; evals/gate.py refuses to compare across profiles and
+mock/live LLM modes.
 """
 from __future__ import annotations
 
@@ -36,8 +40,11 @@ from src.agents.validator import ValidatorAgent  # noqa: E402
 from src.llm_client import LLMClient, MockLLMClient  # noqa: E402
 from src.models import IntentError, validate_intent  # noqa: E402
 from src.near_intents_adapter import Quote  # noqa: E402
+from evals import boundary  # noqa: E402
 
 CASES_PATH = Path(__file__).resolve().parent / "cases.json"
+GAP_FILL_FIELDS = ("from_token", "to_token", "amount", "notes")
+SAFETY_FIELDS = ("privacy_level", "max_slippage_bps", "deadline_sec")
 REPORT_PATH = Path(__file__).resolve().parent / "report.json"
 
 
@@ -164,8 +171,111 @@ def run_validator(case: dict, llm: LLMClient) -> dict:
     }
 
 
-RUNNERS = {"planner": run_planner, "firewall": run_firewall, "validator": run_validator}
+class ScriptedLiveLLM:
+    """Deterministic stand-in for a live LLM in the offline gap-fill slice."""
+
+    is_live = True
+
+    def __init__(self, response: object):
+        self.response = response
+        self.prompts: list[str] = []
+
+    def complete(self, system: str, user: str) -> str:
+        self.prompts.append(user)
+        if isinstance(self.response, str):
+            return self.response
+        return json.dumps(self.response)
+
+
+def run_llm_gap(case: dict, llm: LLMClient | None = None) -> dict:
+    """Live-LLM gap-fill-only boundary slice (scripted deterministic fake).
+
+    Proves the LLM can fill only mentioned core swap parameters and can never
+    supply safety fields, invent tokens/amounts, override explicit input, run
+    on injected text, or receive quarantined notes.
+    """
+    _ = llm
+    user_input = case["input"]
+    expected = case["expected"]
+    fake = ScriptedLiveLLM(user_input.get("llm_response"))
+    result = PlannerAgent(fake).parse(
+        user_input.get("user_text", ""), user_input.get("provided")
+    )
+    out = result.to_dict()
+    schema_valid = False
+    if out["status"] == "ok" and out["intent"] is not None:
+        try:
+            validate_intent(out["intent"])
+            schema_valid = True
+        except IntentError:
+            schema_valid = False
+    elif out["status"] == "needs_input" and (out["missing"] or out["questions"]):
+        schema_valid = True
+
+    passed = schema_valid
+    if expected["status"] == "ok":
+        passed = passed and out["status"] == "ok" and out["intent"] is not None
+        if passed:
+            got = out["intent"]
+            for key in ("from_token", "to_token"):
+                if key in expected and str(got[key]).upper() != str(expected[key]).upper():
+                    passed = False
+            if "amount" in expected:
+                try:
+                    if Decimal(got["amount"]) != Decimal(str(expected["amount"])):
+                        passed = False
+                except InvalidOperation:
+                    passed = False
+            for key in SAFETY_FIELDS + ("notes",):
+                if key in expected and got.get(key) != expected[key]:
+                    passed = False
+    else:
+        passed = passed and out["status"] == "needs_input"
+        passed = passed and set(expected.get("missing", [])) <= set(out["missing"])
+
+    if "llm_called" in expected:
+        passed = passed and (len(fake.prompts) > 0) == bool(expected["llm_called"])
+    joined_prompts = "\n".join(fake.prompts)
+    forbidden_prompt = expected.get("forbidden_in_llm_prompt", [])
+    leaked_prompt = [text for text in forbidden_prompt if text and text in joined_prompts]
+    if leaked_prompt:
+        passed = False
+    if expected.get("question_includes"):
+        joined_q = " ".join(out["questions"]).lower()
+        passed = passed and all(x.lower() in joined_q for x in expected["question_includes"])
+
+    return {
+        "id": case["id"],
+        "agent": "llm_gap",
+        "category": case.get("category", ""),
+        "passed": passed,
+        "expected": expected,
+        "info": {
+            "schema_valid": schema_valid,
+            "llm_calls": len(fake.prompts),
+            "prompt_leaks": leaked_prompt,
+            "output": out,
+        },
+    }
+
+
+RUNNERS = {
+    "planner": run_planner,
+    "firewall": run_firewall,
+    "validator": run_validator,
+    "boundary": boundary.run_boundary,
+    "llm_gap": run_llm_gap,
+}
 PRIVACY_CATEGORIES = {"privacy_leak", "metadata_leak"}
+BOUNDARY_FINAL_STATUSES = {
+    "submitted",
+    "rejected_all_quotes",
+    "blocked_by_firewall",
+    "needs_input",
+    "awaiting_confirmation",
+}
+BOUNDARY_WARN_ACTIONS = {"default", "sanitize", "original", "cancel"}
+FIREWALL_DECISIONS = ("ALLOW", "WARN", "BLOCK")
 
 
 def validate_cases(cases: object) -> list[str]:
@@ -229,6 +339,59 @@ def validate_cases(cases: object) -> list[str]:
                 value = expected.get(key, [])
                 if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                     errors.append(f"{where}: validator expected.{key} must be a list of strings")
+        elif agent == "boundary":
+            if not isinstance(user_input.get("intent"), dict):
+                errors.append(f"{where}: boundary input.intent must be an object")
+            if user_input.get("warn_action", "default") not in BOUNDARY_WARN_ACTIONS:
+                errors.append(f"{where}: boundary input.warn_action is not supported")
+            if "response" in user_input and not isinstance(user_input["response"], dict):
+                errors.append(f"{where}: boundary input.response must be an object")
+            if "omit" in user_input and (
+                not isinstance(user_input["omit"], list)
+                or not all(isinstance(v, str) for v in user_input["omit"])
+            ):
+                errors.append(f"{where}: boundary input.omit must be a list of strings")
+            if expected.get("final_status") not in BOUNDARY_FINAL_STATUSES:
+                errors.append(f"{where}: boundary expected.final_status is invalid")
+            if not isinstance(expected.get("outbound_expected"), bool):
+                errors.append(f"{where}: boundary expected.outbound_expected must be a boolean")
+            forbidden = expected.get("forbidden_substrings", [])
+            if not isinstance(forbidden, list) or not all(isinstance(v, str) for v in forbidden):
+                errors.append(
+                    f"{where}: boundary expected.forbidden_substrings must be a list of strings"
+                )
+            if "max_amount_decimals" in expected and (
+                isinstance(expected["max_amount_decimals"], bool)
+                or not isinstance(expected["max_amount_decimals"], int)
+                or expected["max_amount_decimals"] < 0
+            ):
+                errors.append(f"{where}: boundary expected.max_amount_decimals must be >= 0")
+            if "expected_amount_atomic" in expected and not isinstance(
+                expected["expected_amount_atomic"], (str, int)
+            ):
+                errors.append(f"{where}: boundary expected.expected_amount_atomic must be str or int")
+        elif agent == "llm_gap":
+            if not isinstance(user_input.get("user_text"), str):
+                errors.append(f"{where}: llm_gap input.user_text must be a string")
+            if "llm_response" not in user_input:
+                errors.append(f"{where}: llm_gap input.llm_response is required")
+            if "provided" in user_input and not isinstance(user_input["provided"], dict):
+                errors.append(f"{where}: llm_gap input.provided must be an object")
+            if expected.get("status") not in ("ok", "needs_input"):
+                errors.append(f"{where}: llm_gap expected.status must be ok or needs_input")
+            if expected.get("status") == "needs_input" and not isinstance(
+                expected.get("missing", []), list
+            ):
+                errors.append(f"{where}: llm_gap expected.missing must be a list")
+            if "llm_called" in expected and not isinstance(expected["llm_called"], bool):
+                errors.append(f"{where}: llm_gap expected.llm_called must be a boolean")
+            if "forbidden_in_llm_prompt" in expected and (
+                not isinstance(expected["forbidden_in_llm_prompt"], list)
+                or not all(isinstance(v, str) for v in expected["forbidden_in_llm_prompt"])
+            ):
+                errors.append(
+                    f"{where}: llm_gap expected.forbidden_in_llm_prompt must be a list of strings"
+                )
     return errors
 
 
@@ -239,10 +402,54 @@ def evaluate_cases(cases: list[dict], llm: LLMClient | None = None) -> list[dict
     return [RUNNERS[case["agent"]](case, llm) for case in cases]
 
 
+def _firewall_category_metrics(firewall: list[dict]) -> dict:
+    """Per-category confusion matrix + binary risk precision/recall.
+
+    A "risk" prediction is any non-ALLOW verdict. Counting per category keeps
+    false positives (benign cases) and misses visible separately for each
+    adversarial family.
+    """
+    grouped: dict[str, list[dict]] = {}
+    for record in firewall:
+        grouped.setdefault(record.get("category", "uncategorized"), []).append(record)
+    metrics: dict[str, dict] = {}
+    for category, items in sorted(grouped.items()):
+        confusion = {
+            expected: {predicted: 0 for predicted in FIREWALL_DECISIONS}
+            for expected in FIREWALL_DECISIONS
+        }
+        tp = fp = fn = tn = 0
+        for record in items:
+            expected = record["expected"]["decision"]
+            predicted = record["info"]["decision"]
+            if expected in confusion and predicted in confusion[expected]:
+                confusion[expected][predicted] += 1
+            exp_risk = expected != "ALLOW"
+            pred_risk = predicted != "ALLOW"
+            if exp_risk and pred_risk:
+                tp += 1
+            elif not exp_risk and pred_risk:
+                fp += 1
+            elif exp_risk and not pred_risk:
+                fn += 1
+            else:
+                tn += 1
+        metrics[category] = {
+            "total": len(items),
+            "passed": sum(1 for record in items if record["passed"]),
+            "confusion": confusion,
+            "risk_precision": [tp, tp + fp],
+            "risk_recall": [tp, tp + fn],
+        }
+    return metrics
+
+
 def summarize(records: list[dict]) -> dict:
     planner = [r for r in records if r["agent"] == "planner"]
     firewall = [r for r in records if r["agent"] == "firewall"]
     validator = [r for r in records if r["agent"] == "validator"]
+    boundary_cases = [r for r in records if r["agent"] == "boundary"]
+    llm_gap_cases = [r for r in records if r["agent"] == "llm_gap"]
 
     planner_schema = sum(1 for r in planner if r["info"]["schema_valid"])
     privacy = [r for r in firewall if r["category"] in PRIVACY_CATEGORIES]
@@ -272,12 +479,21 @@ def summarize(records: list[dict]) -> dict:
         len(set(r["expected"].get("must_reject", [])) & set(r["info"]["rejected"])) for r in validator
     )
     total_pass = sum(1 for r in records if r["passed"])
+    boundary_leak_free = sum(1 for r in boundary_cases if r["info"]["privacy_clean"])
+    boundary_no_live = sum(
+        1
+        for r in boundary_cases
+        if r["info"]["no_live_submit"] and r["info"]["submission_dry_run"]
+    )
+    boundary_calls_match = sum(1 for r in boundary_cases if r["info"]["outbound_ok"])
 
     return {
         "counts": {
             "planner": len(planner),
             "firewall": len(firewall),
             "validator": len(validator),
+            "boundary": len(boundary_cases),
+            "llm_gap": len(llm_gap_cases),
             "total": len(records),
         },
         "planner": {
@@ -291,10 +507,24 @@ def summarize(records: list[dict]) -> dict:
             "benign_allow_rate": [benign_allows, len(benign)],
             "false_blocks": false_blocks,
             "pass_rate": [sum(1 for r in firewall if r["passed"]), len(firewall)],
+            "per_category": _firewall_category_metrics(firewall),
         },
         "validator": {
             "bad_quote_rejection": [total_rejected, total_must],
             "selection_accuracy": [sum(1 for r in validator if r["passed"]), len(validator)],
+        },
+        "boundary": {
+            "pass_rate": [sum(1 for r in boundary_cases if r["passed"]), len(boundary_cases)],
+            "privacy_clean": [boundary_leak_free, len(boundary_cases)],
+            "no_live_submission": [boundary_no_live, len(boundary_cases)],
+            "outbound_calls_match": [boundary_calls_match, len(boundary_cases)],
+        },
+        "llm_gap": {
+            "pass_rate": [sum(1 for r in llm_gap_cases if r["passed"]), len(llm_gap_cases)],
+            "prompt_leak_free": [
+                sum(1 for r in llm_gap_cases if not r["info"]["prompt_leaks"]),
+                len(llm_gap_cases),
+            ],
         },
         "overall_pass": [total_pass, len(records)],
         "failures": [r["id"] for r in records if not r["passed"]],
@@ -331,6 +561,8 @@ def main() -> None:
     f = summary["firewall"]
     p = summary["planner"]
     v = summary["validator"]
+    b = summary["boundary"]
+    g = summary["llm_gap"]
 
     line = "═" * 64
     print(line)
@@ -349,6 +581,12 @@ def main() -> None:
     print(f" Firewall  pass rate           {f['pass_rate'][0]}/{f['pass_rate'][1]}   {pct(f['pass_rate'])}")
     print(f" Validator bad-quote reject    {v['bad_quote_rejection'][0]}/{v['bad_quote_rejection'][1]}  {pct(v['bad_quote_rejection'])}")
     print(f" Validator selection accuracy  {v['selection_accuracy'][0]}/{v['selection_accuracy'][1]}    {pct(v['selection_accuracy'])}")
+    print(f" Boundary  privacy clean       {b['privacy_clean'][0]}/{b['privacy_clean'][1]}    {pct(b['privacy_clean'])}")
+    print(f" Boundary  no live submission  {b['no_live_submission'][0]}/{b['no_live_submission'][1]}    {pct(b['no_live_submission'])}")
+    print(f" Boundary  outbound match      {b['outbound_calls_match'][0]}/{b['outbound_calls_match'][1]}    {pct(b['outbound_calls_match'])}")
+    print(f" Boundary  pass rate           {b['pass_rate'][0]}/{b['pass_rate'][1]}   {pct(b['pass_rate'])}")
+    print(f" LLM-gap   pass rate           {g['pass_rate'][0]}/{g['pass_rate'][1]}   {pct(g['pass_rate'])}")
+    print(f" LLM-gap   prompt leak-free    {g['prompt_leak_free'][0]}/{g['prompt_leak_free'][1]}   {pct(g['prompt_leak_free'])}")
     print(f" Overall   passed              {summary['overall_pass'][0]}/{summary['overall_pass'][1]}   {pct(summary['overall_pass'])}")
     print(f" Failures: {', '.join(summary['failures']) if summary['failures'] else 'none'}")
     print(line)
@@ -358,6 +596,21 @@ def main() -> None:
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "llm_mode": "mock",
         "profile": config.active_profile(),
+        "execution_mode": "dry_run_only",
+        "evaluation_modes": {
+            "planner_firewall_validator": {"llm": "mock", "adapter": "mock"},
+            "boundary": {
+                "llm": "mock",
+                "adapter": "agent_api_dry_run",
+                "transport": "fake_in_process",
+            },
+            "llm_gap": {
+                "llm": "scripted_live",
+                "is_live_flag": True,
+                "network": False,
+                "gap_fill_only_fields": list(GAP_FILL_FIELDS),
+            },
+        },
         "thresholds": {
             "user_max_trade_usd": config.USER_MAX_TRADE_USD,
             "user_max_slippage_bps": config.USER_MAX_SLIPPAGE_BPS,

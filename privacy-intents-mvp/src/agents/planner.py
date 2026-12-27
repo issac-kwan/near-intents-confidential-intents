@@ -121,7 +121,13 @@ class PlannerAgent:
         # instruction-like text (injection) or conflicting amounts (ambiguity).
         llm_fields: dict = {}
         if self.llm.is_live and not detect_injection(raw_text):
-            llm_fields = self._llm_extract(raw_text) or {}
+            # Never send quarantined notes (possible PII/secrets) to the LLM.
+            if provided:
+                llm_payload = {k: v for k, v in provided.items() if k != "notes"}
+                llm_input = json.dumps(llm_payload, ensure_ascii=False, sort_keys=True)
+            else:
+                llm_input = main_text
+            llm_fields = self._llm_extract(llm_input) or {}
             for field_name in list(llm_fields):
                 if field_name not in ("from_token", "to_token", "amount", "notes"):
                     llm_fields.pop(field_name)
@@ -150,7 +156,8 @@ class PlannerAgent:
             **extracted,
             **{k: v for k, v in provided.items() if v not in (None, "")},
         }
-        if extracted_notes is not None and not merged.get("notes"):
+        if extracted_notes is not None:
+            # The user's explicit notes section always wins over LLM-suggested notes.
             merged["notes"] = extracted_notes
 
         intent, missing, questions = self._build_intent(merged, main_text, hints)

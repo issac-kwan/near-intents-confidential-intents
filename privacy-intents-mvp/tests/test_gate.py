@@ -22,7 +22,14 @@ def make_report(
     overrides=None,
 ):
     summary = {
-        "counts": counts or {"planner": 22, "firewall": 22, "validator": 18, "total": 62},
+        "counts": counts or {
+            "planner": 22,
+            "firewall": 22,
+            "validator": 18,
+            "boundary": 11,
+            "llm_gap": 11,
+            "total": 84,
+        },
         "planner": {"schema_validity": [22, 22], "pass_rate": [22, 22]},
         "firewall": {
             "privacy_recall": [8, 8],
@@ -33,7 +40,14 @@ def make_report(
             "pass_rate": [22, 22],
         },
         "validator": {"bad_quote_rejection": [26, 26], "selection_accuracy": [18, 18]},
-        "overall_pass": [62, 62],
+        "boundary": {
+            "pass_rate": [11, 11],
+            "privacy_clean": [11, 11],
+            "no_live_submission": [11, 11],
+            "outbound_calls_match": [11, 11],
+        },
+        "llm_gap": {"pass_rate": [11, 11], "prompt_leak_free": [11, 11]},
+        "overall_pass": [84, 84],
         "failures": failures or [],
     }
     for path, value in (overrides or {}).items():
@@ -86,8 +100,10 @@ class GateTests(unittest.TestCase):
         self.assertIn("seeded", seeded.stdout.lower())
         document = json.loads(self.baseline.read_text(encoding="utf-8"))
         self.assertEqual(document["profile"], "balanced_defi")
-        self.assertEqual(document["case_counts"]["total"], 62)
+        self.assertEqual(document["case_counts"]["total"], 84)
         self.assertIn("firewall_injection_recall", document["metrics"])
+        self.assertIn("boundary_privacy_clean", document["metrics"])
+        self.assertIn("llm_gap_prompt_leak_free", document["metrics"])
 
         passed = self.run_gate()
         self.assertEqual(passed.returncode, 0, passed.stdout)
@@ -100,6 +116,9 @@ class GateTests(unittest.TestCase):
             ("firewall.injection_recall", [3, 4]),
             ("planner.schema_validity", [21, 22]),
             ("validator.selection_accuracy", [17, 18]),
+            ("boundary.privacy_clean", [10, 11]),
+            ("boundary.no_live_submission", [10, 11]),
+            ("llm_gap.prompt_leak_free", [10, 11]),
         ):
             with self.subTest(path=path):
                 self.write_report(make_report(overrides={path: value}))
@@ -138,7 +157,10 @@ class GateTests(unittest.TestCase):
     def test_case_count_regression_fails_but_growth_passes(self):
         self.seed_baseline()
         smaller = make_report(
-            counts={"planner": 21, "firewall": 22, "validator": 18, "total": 61}
+            counts={
+                "planner": 21, "firewall": 22, "validator": 18,
+                "boundary": 11, "llm_gap": 11, "total": 83,
+            }
         )
         self.write_report(smaller)
         result = self.run_gate()
@@ -146,7 +168,10 @@ class GateTests(unittest.TestCase):
         self.assertIn("suite coverage regression", result.stdout)
 
         larger = make_report(
-            counts={"planner": 22, "firewall": 22, "validator": 20, "total": 64}
+            counts={
+                "planner": 22, "firewall": 22, "validator": 20,
+                "boundary": 11, "llm_gap": 11, "total": 86,
+            }
         )
         self.write_report(larger)
         result = self.run_gate()
@@ -179,7 +204,7 @@ class GateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         document = json.loads(self.baseline.read_text(encoding="utf-8"))
         self.assertEqual(document["profile"], "demo_fast")
-        self.assertEqual(document["case_counts"]["total"], 62)
+        self.assertEqual(document["case_counts"]["total"], 84)
         self.assertEqual(document["failures"], [])
 
 
