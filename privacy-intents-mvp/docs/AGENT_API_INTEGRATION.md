@@ -78,7 +78,7 @@ Use it from the CLI:
 
 ```bash
 python3 run_demo.py --agent-api-status              # whoami/network/tokens preflight
-python3 run_demo.py --agent-api "Swap 0.1 USDC to BNB privately"
+python3 run_demo.py --agent-api "Swap 0.1 USDC to BNB privately with 1% slippage"
 python3 web.py --agent-api                          # local web UI, dry quotes
 ```
 
@@ -122,13 +122,14 @@ non-empty destination list, malformed budgets or negative timelocks (see
   key — `network: mainnet`, `network_status: operational`, public `/v1/tokens`
   returned 266 assets, and `/v1/whoami` authenticated. No secret values were
   printed or persisted.
-- **Live dry-quote request verified fail-closed (2026-12-28):** with a real
-  `AGENT_ID`, `POST /v1/agents/{agent_id}/swap` (`confidential: true`,
-  `dry: true`) reached the API for 0.1 and 0.15 USDC; the unfunded agent
-  returned only the `insufficient_balance` policy warning and the adapter
-  refused to submit anything. A clean accepted quote awaits funding the
-  agent's 0.15 USDC minimum deposit and quoting 0.1 USDC. Boundary evals cover
-  the clean dry-quote response contract with an in-process fake transport, not
+- **Live dry quote accepted end-to-end (2026-12-28):** after a 1 USDC(Base)
+  deposit, `Swap 0.1 USDC to BNB privately with 1% slippage` returned a clean
+  Agent API dry quote (`warnings: []`), was selected by the Validator and
+  produced a `DRY_RUN_ONLY` receipt (no live swap). Earlier unfunded requests
+  failed closed with the `insufficient_balance` policy warning. The API's
+  default `min_amount_out` is ~1% below `amount_out`; without an explicit 1%
+  slippage the local default 50 bps cap rejects the quote. Boundary evals
+  cover the dry-quote response contract with an in-process fake transport, not
   network.
 - On some macOS Python installs, HTTPS fails with
   `CERTIFICATE_VERIFY_FAILED` unless `SSL_CERT_FILE=/etc/ssl/cert.pem` (or an

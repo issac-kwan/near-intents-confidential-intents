@@ -17,7 +17,7 @@ Usage:
   python3 run_demo.py "Swap 100 USDC to BNB privately"
   python3 run_demo.py --json '{"from_token":"USDC","to_token":"BNB","amount":"100"}'
   python3 run_demo.py --policy strict_paranoid --export-audit md --yes
-  python3 run_demo.py --agent-api "Swap 0.1 USDC to BNB privately"
+  python3 run_demo.py --agent-api "Swap 0.1 USDC to BNB privately with 1% slippage"
                                             # read-only real Agent API dry quotes
   python3 run_demo.py --agent-api-status    # whoami / network / tokens smoke check
 

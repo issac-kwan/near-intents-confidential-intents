@@ -32,7 +32,7 @@ The TypeScript repo is deliberately split into three testable layers:
 | Day 3 dashboard/UI | **Done** — local read-only dashboard over traces, evals and live inspect (`pnpm d3:dashboard`). |
 | Partner API key + owner key preflight | **Verified live** — `pnpm d1:check` passed against the real API (`whoami`, 266 tokens / 46 BSC, policy + owner key format). Partner API key and a generated dedicated owner key are in local `.env`. |
 | Live owner activation + `create agent` | **Done live (2026-12-28)** — owner `ec6b7ba4…8953b` ACTIVE (0.12 NEAR); agent `fbc3d50b…ed518` created, status ACTIVE (state in gitignored `state/agent.json`). |
-| Live grant / deposit / funded quote | **Pending** — grant not issued and deposit not funded; default walkthrough deposit is **0.15 USDC on Base** (API `min_amount`) and default walkthrough swap is **0.1 USDC** (`AGENT_AMOUNT`). The Python MVP's live dry quote reached the API and failed closed with `insufficient_balance`. |
+| Live deposit + funded dry quote | **Done live (2026-12-28)** — 1 USDC(Base) deposit `op_um6Oe…` SUCCESS (1 USDC credited); `pnpm d1:quote` for 0.1 USDC → USDT(BSC) returned `warnings: []`; the Python MVP live dry quote (0.1 USDC → BNB, with 1% slippage) selected a quote and produced a `DRY_RUN_ONLY` receipt. Grant not issued; live swap not executed. |
 | Live BSC swap + withdraw | **Not yet executed** — BSC assets are listed by the API; the first guarded swap (`d1:swap`, USDC(Base) → USDT(BSC)) is the live verification step. |
 
 Secrets are never committed: `.env`, `state/` (grant token, guard ledger, traces, generated intents) are gitignored. `.env.example` is the template.

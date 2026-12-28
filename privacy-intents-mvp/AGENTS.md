@@ -118,7 +118,7 @@ rules in plain Python.
 python3 run_demo.py                       # step-by-step demo: input → planner → firewall → validator
 python3 run_demo.py --policy strict_paranoid --export-audit md --yes
 python3 run_demo.py --agent-api-status    # read-only Agent API preflight (no live trades)
-python3 run_demo.py --agent-api "Swap 0.1 USDC to BNB privately"  # dry quotes only
+python3 run_demo.py --agent-api "Swap 0.1 USDC to BNB privately with 1% slippage"  # dry quotes only
 python3 web.py                            # local zero-dependency web UI (dry-run only)
 python3 evals/run_evals.py               # 84-case deterministic eval suite (run after every change)
 python3 evals/check_redaction.py          # telemetry audit (run after touching any artifact writer)
