@@ -48,7 +48,11 @@ rules in plain Python.
   single source of truth for what a valid Intent is.
 - **Policy-as-code:** Firewall/Validator thresholds come from
   `config/policies.json` profiles, selected via `--policy`,
-  `run_pipeline(policy=...)` or `config.set_profile()`. The eval suite is
+  `run_pipeline(policy=...)` or `config.set_profile()`. Named profiles are
+  authoritative: ambient unprefixed env vars never override them; explicit
+  deployment overrides use the `MVP_POLICY_*` namespace. Use
+  `config.policy_context(...)` / `run_pipeline(policy=...)` for per-request
+  selection instead of mutating process-global profile state. The eval suite is
   calibrated for `balanced_defi`; other profiles intentionally diverge, and
   `evals/gate.py` never compares across profiles. To change thresholds, edit the
   profile file — not the agent code.
@@ -125,6 +129,7 @@ python3 evals/check_redaction.py          # telemetry audit (run after touching 
 python3 evals/gate.py                     # baseline regression gate (PASS required)
 python3 evals/gate.py --update-baseline   # only after intentional upgrades
 python3 evals/fuzz.py                     # seeded property/fuzz invariants (all suites must pass)
-python3 -m unittest discover -s tests -t . # unit/integration tests (162 tests)
+python3 -m unittest discover -s tests -t . # unit/integration tests (196 tests; live contract opt-in/skipped)
+python3 evals/benchmark.py                # offline latency benchmark (--live opt-in dry quotes)
 python3 evals/compare_models.py           # multi-model scoreboard (mock baseline + configured providers)
 ```

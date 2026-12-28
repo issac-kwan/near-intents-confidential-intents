@@ -5,6 +5,7 @@ import {
   type GuardState,
   loadGuardState,
   saveGuardState,
+  withGuardStateLock,
 } from "./guard-state.js";
 
 /**
@@ -142,6 +143,7 @@ export class DeterministicGuard {
   private prices: PriceTable;
   private state: GuardState;
   private statePath: string | undefined;
+  private reloadOnLock: boolean;
   private now: () => number;
 
   constructor(options: GuardOptions) {
@@ -149,9 +151,19 @@ export class DeterministicGuard {
     this.prices = options.prices ?? {};
     this.now = options.now ?? (() => Date.now());
     this.statePath = options.statePath;
+    this.reloadOnLock = options.state === undefined;
     this.state =
       options.state ??
       (options.statePath ? loadGuardState(options.statePath) : { version: 1, idempotency: {}, usage: [] });
+  }
+
+  /** Run a state mutation under the shared guard-state lock, refreshing from disk first. */
+  private withPersistedState<T>(fn: () => T): T {
+    if (!this.statePath) return fn();
+    return withGuardStateLock(this.statePath, () => {
+      if (this.reloadOnLock) this.state = loadGuardState(this.statePath!);
+      return fn();
+    });
   }
 
   /** Live policy object (read-only by convention). */
@@ -161,23 +173,37 @@ export class DeterministicGuard {
 
   /** The Idempotency-Key's stored record, if any. */
   getRecord(idempotencyKey: string) {
+    this.refreshFromDisk();
     return this.state.idempotency[idempotencyKey];
   }
 
   /** The cached tool result for an allowed key, if dispatch already completed. */
   getResult(idempotencyKey: string): unknown {
+    this.refreshFromDisk();
     return this.state.idempotency[idempotencyKey]?.result;
+  }
+
+  private refreshFromDisk(): void {
+    if (this.reloadOnLock && this.statePath) {
+      this.state = loadGuardState(this.statePath);
+    }
   }
 
   /** Stores the tool result for a key (so replays return the original outcome, not a new call). */
   recordResult(idempotencyKey: string, result: unknown): void {
-    const record = this.state.idempotency[idempotencyKey];
-    if (!record) throw new Error(`No guard record for ${idempotencyKey}`);
-    record.result = result;
-    this.persist();
+    this.withPersistedState(() => {
+      const record = this.state.idempotency[idempotencyKey];
+      if (!record) throw new Error(`No guard record for ${idempotencyKey}`);
+      record.result = result;
+      this.persist();
+    });
   }
 
   authorize(input: MoneyAction): GuardResult {
+    return this.withPersistedState(() => this.authorizeLocked(input));
+  }
+
+  private authorizeLocked(input: MoneyAction): GuardResult {
     const now = this.now();
     this.prune(now);
 

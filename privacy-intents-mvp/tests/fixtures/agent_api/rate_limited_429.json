@@ -1,0 +1,16 @@
+{
+  "fixture": "rate_limited_429",
+  "description": "Recorded-shape Agent API 429 rate-limit response; transient and retryable.",
+  "status": 429,
+  "body": {
+    "error": {
+      "code": "rate_limited",
+      "message": "Too many requests; retry later"
+    }
+  },
+  "attempts": 3,
+  "expect_error_contains": [
+    "HTTP 429",
+    "rate_limited"
+  ]
+}

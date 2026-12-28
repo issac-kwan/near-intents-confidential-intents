@@ -30,19 +30,29 @@ import hashlib
 import json
 import os
 import re
-import urllib.error
-import urllib.request
+import threading
+import time
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from typing import Protocol
-from urllib.parse import quote as urlquote, urlsplit
+from typing import Callable, Protocol
+from urllib.parse import quote as urlquote
 
 from src import telemetry
 from src.models import Intent
 from src.near_intents_adapter import Quote
+from src.safe_http import (
+    MAX_RESPONSE_BYTES,
+    NoRedirectHandler as _NoRedirect,  # re-exported for backwards compatibility
+    ResponseTooLarge,
+    UrllibTransport,
+    validate_http_url,
+)
 
 DEFAULT_BASE_URL = "https://api.agentsonintents.com"
-MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 MAX_JSON_DIGITS = 80
+# Retry policy for read-only dry quotes / public metadata. All calls made by
+# this adapter are read-only (dry quotes and GET metadata), so bounded retries
+# on transient failures are safe. 4xx validation/auth errors are never retried.
+RETRYABLE_STATUS_CODES = frozenset({408, 425, 429, 500, 502, 503, 504})
 _ATOMIC_RE = re.compile(r"^[0-9]+$")
 _AGENT_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 _PAIR_RE = re.compile(r"^[A-Za-z0-9]+/[A-Za-z0-9]+$")
@@ -120,61 +130,11 @@ class AgentApiTransport(Protocol):
     ) -> tuple[int, bytes]: ...
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Refuse redirects so the X-API-Key header can never be forwarded."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401
-        raise urllib.error.HTTPError(
-            req.full_url, code, "redirects are not followed", headers, fp
-        )
-
-
-class UrllibTransport:
-    """Minimal stdlib HTTP transport with a response-size cap and no redirects."""
-
-    def __init__(self):
-        self._opener = urllib.request.build_opener(_NoRedirect())
-
-    def request(
-        self,
-        method: str,
-        url: str,
-        headers: dict[str, str],
-        body: bytes | None,
-        timeout: float,
-    ) -> tuple[int, bytes]:
-        request = urllib.request.Request(
-            url,
-            data=body,
-            headers=headers,
-            method=method,
-        )
-        try:
-            with self._opener.open(request, timeout=timeout) as response:
-                raw = response.read(MAX_RESPONSE_BYTES + 1)
-                status = getattr(response, "status", 200)
-        except urllib.error.HTTPError as exc:
-            raw = exc.read(MAX_RESPONSE_BYTES + 1)
-            status = exc.code
-        if len(raw) > MAX_RESPONSE_BYTES:
-            raise AgentApiError("Agent API response exceeded the size limit")
-        return status, raw
-
-
 def _validate_base_url(raw: str) -> str:
-    if not isinstance(raw, str) or not raw.strip():
-        raise AgentApiError("Agent API base URL is empty")
-    value = raw.strip().rstrip("/")
-    parsed = urlsplit(value)
-    if parsed.scheme not in ("https", "http"):
-        raise AgentApiError("Agent API base URL must use https (http only for localhost)")
-    if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
-        raise AgentApiError("Agent API base URL must use https (http only for localhost)")
-    if parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path not in ("", "/"):
-        raise AgentApiError("Agent API base URL must be a plain origin (no path/query/credentials)")
-    if not parsed.hostname:
-        raise AgentApiError("Agent API base URL has no host")
-    return value
+    try:
+        return validate_http_url(raw, allow_path=False, label="Agent API base URL")
+    except ValueError as exc:
+        raise AgentApiError(str(exc)) from exc
 
 
 def _parse_atomic(value: object, field: str) -> int:
@@ -236,7 +196,13 @@ class AgentApiAdapter:
         base_url: str | None = None,
         agent_id: str | None = None,
         transport: AgentApiTransport | None = None,
-        timeout: float = 20.0,
+        timeout: float = 15.0,
+        max_attempts: int = 3,
+        backoff_base: float = 0.5,
+        backoff_cap: float = 4.0,
+        tokens_ttl: float = 300.0,
+        sleep: Callable[[float], None] | None = None,
+        clock: Callable[[], float] | None = None,
     ):
         self.api_key = (
             api_key
@@ -252,9 +218,25 @@ class AgentApiAdapter:
         self.agent_id = (
             agent_id if agent_id is not None else os.environ.get("AGENT_ID", "")
         ).strip()
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+            raise AgentApiError("timeout must be a positive number of seconds")
+        if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 5:
+            raise AgentApiError("max_attempts must be an integer between 1 and 5")
+        if backoff_base < 0 or backoff_cap < 0:
+            raise AgentApiError("backoff values must be non-negative")
+        if tokens_ttl < 0:
+            raise AgentApiError("tokens_ttl must be non-negative")
         self.transport = transport or UrllibTransport()
         self.timeout = float(timeout)
+        self.max_attempts = max_attempts
+        self.backoff_base = float(backoff_base)
+        self.backoff_cap = float(backoff_cap)
+        self.tokens_ttl = float(tokens_ttl)
+        self._sleep = sleep or time.sleep
+        self._clock = clock or time.monotonic
         self._tokens_cache: list[dict] | None = None
+        self._tokens_cached_at: float = 0.0
+        self._tokens_lock = threading.Lock()
 
     # ── public read-only metadata ─────────────────────────────────────────────
 
@@ -271,39 +253,57 @@ class AgentApiAdapter:
         return data
 
     def get_tokens(self, *, refresh: bool = False) -> list[dict]:
-        if self._tokens_cache is not None and not refresh:
-            return [dict(item) for item in self._tokens_cache]
-        data = self._request_json("GET", "/v1/tokens", auth=False)
-        if not isinstance(data, dict) or not isinstance(data.get("data"), list):
-            raise AgentApiError("tokens response is malformed (expected {data: [...]})")
-        tokens: list[dict] = []
-        for item in data["data"]:
-            if not isinstance(item, dict):
-                raise AgentApiError("malformed token entry")
-            asset_id = item.get("asset_id")
-            symbol = item.get("symbol")
-            decimals = item.get("decimals")
-            if not isinstance(asset_id, str) or not asset_id:
-                raise AgentApiError("token entry missing asset_id")
-            if not isinstance(symbol, str) or not symbol:
-                raise AgentApiError("token entry missing symbol")
+        with self._tokens_lock:
+            now = self._clock()
             if (
-                isinstance(decimals, bool)
-                or not isinstance(decimals, int)
-                or not 0 <= decimals <= 36
+                not refresh
+                and self._tokens_cache is not None
+                and (now - self._tokens_cached_at) < self.tokens_ttl
             ):
-                raise AgentApiError("token entry has invalid decimals")
-            tokens.append(
-                {
-                    "asset_id": asset_id,
-                    "symbol": symbol,
-                    "decimals": decimals,
-                    "blockchain": item.get("blockchain"),
-                    "price": item.get("price"),
-                }
-            )
-        self._tokens_cache = tokens
-        return [dict(item) for item in tokens]
+                return [dict(item) for item in self._tokens_cache]
+            data = self._request_json("GET", "/v1/tokens", auth=False)
+            if not isinstance(data, dict) or not isinstance(data.get("data"), list):
+                raise AgentApiError("tokens response is malformed (expected {data: [...]})")
+            tokens: list[dict] = []
+            for item in data["data"]:
+                if not isinstance(item, dict):
+                    raise AgentApiError("malformed token entry")
+                asset_id = item.get("asset_id")
+                symbol = item.get("symbol")
+                decimals = item.get("decimals")
+                if not isinstance(asset_id, str) or not asset_id:
+                    raise AgentApiError("token entry missing asset_id")
+                if not isinstance(symbol, str) or not symbol:
+                    raise AgentApiError("token entry missing symbol")
+                if (
+                    isinstance(decimals, bool)
+                    or not isinstance(decimals, int)
+                    or not 0 <= decimals <= 36
+                ):
+                    raise AgentApiError("token entry has invalid decimals")
+                tokens.append(
+                    {
+                        "asset_id": asset_id,
+                        "symbol": symbol,
+                        "decimals": decimals,
+                        "blockchain": item.get("blockchain"),
+                        "price": item.get("price"),
+                    }
+                )
+            self._tokens_cache = tokens
+            self._tokens_cached_at = self._clock()
+            return [dict(item) for item in tokens]
+
+    def readiness(self) -> dict:
+        """Local configuration readiness (no network call, no secrets)."""
+        reasons: list[str] = []
+        if not self.api_key:
+            reasons.append("api_key_missing")
+        if not self.agent_id:
+            reasons.append("agent_id_missing")
+        elif not _AGENT_ID_RE.match(self.agent_id):
+            reasons.append("agent_id_malformed")
+        return {"ready": not reasons, "mode": self.mode, "reasons": reasons}
 
     def preflight(self) -> dict:
         """Sanitized status summary — never returns API key/tenant identifiers."""
@@ -513,6 +513,10 @@ class AgentApiAdapter:
 
     # ── HTTP plumbing ─────────────────────────────────────────────────────────
 
+    def _backoff_delay(self, attempt: int) -> float:
+        """Deterministic exponential backoff after failed attempt `attempt` (1-based)."""
+        return min(self.backoff_cap, self.backoff_base * (2 ** (attempt - 1)))
+
     def _request_json(
         self,
         method: str,
@@ -534,16 +538,32 @@ class AgentApiAdapter:
             else None
         )
         url = self.base_url + path
-        try:
-            status, raw = self.transport.request(method, url, headers, payload, self.timeout)
-        except AgentApiError:
-            raise
-        except Exception as exc:  # noqa: BLE001 — fail closed, never leak raw detail
-            raise AgentApiError(
-                f"Agent API network request failed ({type(exc).__name__})"
-            ) from exc
-        if len(raw) > MAX_RESPONSE_BYTES:
-            raise AgentApiError("Agent API response exceeded the size limit")
+
+        status = 0
+        raw = b""
+        for attempt in range(1, self.max_attempts + 1):
+            try:
+                status, raw = self.transport.request(
+                    method, url, headers, payload, self.timeout
+                )
+            except ResponseTooLarge as exc:
+                raise AgentApiError("Agent API response exceeded the size limit") from exc
+            except AgentApiError:
+                raise
+            except Exception as exc:  # noqa: BLE001 — fail closed, never leak raw detail
+                if attempt < self.max_attempts:
+                    self._sleep(self._backoff_delay(attempt))
+                    continue
+                raise AgentApiError(
+                    f"Agent API network request failed ({type(exc).__name__})"
+                ) from exc
+            if len(raw) > MAX_RESPONSE_BYTES:
+                raise AgentApiError("Agent API response exceeded the size limit")
+            if status in RETRYABLE_STATUS_CODES and attempt < self.max_attempts:
+                self._sleep(self._backoff_delay(attempt))
+                continue
+            break
+
         text = raw.decode("utf-8", errors="replace")
         try:
             data = json.loads(text) if text.strip() else None

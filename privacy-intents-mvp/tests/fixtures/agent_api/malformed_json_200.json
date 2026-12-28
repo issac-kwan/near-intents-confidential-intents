@@ -1,0 +1,10 @@
+{
+  "fixture": "malformed_json_200",
+  "description": "HTTP 200 with a truncated/non-JSON body; fail closed, no retry.",
+  "status": 200,
+  "raw_body": "{not valid json",
+  "attempts": 1,
+  "expect_error_contains": [
+    "malformed JSON"
+  ]
+}

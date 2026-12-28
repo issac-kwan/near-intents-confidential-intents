@@ -30,7 +30,8 @@ python3 evals/run_evals.py              # 84-case deterministic eval suite → e
 python3 evals/check_redaction.py        # telemetry audit: no PII/secrets in any artifact
 python3 evals/gate.py                   # baseline regression gate (PASS required)
 python3 evals/fuzz.py                   # seeded property/fuzz invariants (250 iterations × 5 suites)
-python3 -m unittest discover -s tests -t .   # 162 unit/integration tests
+python3 -m unittest discover -s tests -t .   # 196 unit/integration tests (live contract skipped by default)
+python3 evals/benchmark.py              # offline latency benchmark (--live for opt-in dry quotes)
 python3 evals/compare_models.py         # multi-model scoreboard (mock + configured providers)
 ```
 
@@ -64,6 +65,8 @@ python3 web.py                                  # http://127.0.0.1:8765, mock LL
 python3 web.py --policy strict_paranoid         # choose the default profile
 python3 web.py --agent-api                      # read-only Agent API dry quotes
 python3 web.py --host 127.0.0.1 --port 8080
+python3 web.py --max-workers 4 --request-deadline 60 --rate-limit 120
+python3 web.py --host 0.0.0.0 --auth-token "$MVP_WEB_AUTH_TOKEN"   # off-loopback requires auth
 ```
 
 - Natural-language or JSON intent input, policy-profile selector and mode banner
@@ -73,11 +76,32 @@ python3 web.py --host 127.0.0.1 --port 8080
 - Human-in-the-loop WARN review panel with a live sanitized diff and
   Approve safe version / Proceed with original / Cancel actions.
 - Downloadable redacted Markdown audit bundle.
+- Reliability: runs execute in a **bounded worker pool** (`--max-workers`,
+  default 4) with a server-side **request deadline** (`--request-deadline`,
+  default 60s). When saturated the API returns `503` with `Retry-After`; when a
+  run exceeds the deadline it returns `504`. Timed-out workers keep their slot
+  until they actually finish, so the bound stays strict.
+- Concurrency: policy selection is **per-request** via a context-local profile
+  (`run_pipeline(..., policy=...)`), so concurrent requests with different
+  profiles cannot race and the process default is never mutated.
+- Observability: structured JSON logs on stderr (`src/observability.py`) carry
+  a `request_id` (`X-Request-Id` response header) and per-stage latency
+  (`planner` / `firewall` / `validator` / `total`), with all string fields
+  passed through the redaction layer. Responses include `request_id` and
+  `timings_ms`. `MVP_LOG_LEVEL` controls verbosity (`info` default).
+- Health checks: `GET /healthz` (and `/livez`) is liveness (`{"ok": true}`);
+  `GET /readyz` is readiness (HTTP 200/503) and checks local adapter
+  configuration — e.g. Agent API key/agent id present — without any network
+  call.
 - Security posture: binds to loopback by default, serves no external assets,
   strict CSP / `nosniff` / no framing, JSON-only POSTs with a 64 KiB body cap,
-  serializes runs because policy profiles are process-global, and never enables
-  live execution. It is a local demo app — add authentication, TLS and CSRF
-  protection before exposing it anywhere shared.
+  and never enables live execution. Binding off-loopback **fails closed unless**
+  `--auth-token` or `MVP_WEB_AUTH_TOKEN` is set; `/api/config` and `/api/run`
+  then require `Authorization: Bearer <token>` or `X-API-Token`. Requests are
+  rate-limited per client IP (`--rate-limit`, default 120/min; `429` +
+  `Retry-After`). `/healthz`, `/livez`, `/readyz` and the static page stay
+  unauthenticated for probes. It remains a local demo app — put TLS/reverse
+  proxy and CSRF protection in front before exposing it anywhere shared.
 
 ## Architecture
 
@@ -138,8 +162,12 @@ User input (natural language OR JSON payload)
 
 Thresholds live in [`config/policies.json`](config/policies.json) and are
 selected with `--policy` (CLI/web), `run_pipeline(policy=...)` (API/UI), or
-`config.set_profile(name)`. Explicit environment variables still win over
-profiles. Hard-block flags fire regardless of score.
+`config.set_profile(name)` or `config.policy_context(name)`. A named profile is
+authoritative for its own thresholds: ambient/unprefixed env vars (including
+legacy local `.env` keys such as `MAX_FEE_BPS`) are ignored so a stale `.env`
+cannot silently weaken a stricter profile. Explicit deployment overrides must
+be namespaced `MVP_POLICY_<SETTING>` (e.g. `MVP_POLICY_MAX_FEE_BPS=50`) and win
+over the profile. Hard-block flags fire regardless of score.
 
 | Profile | Purpose | Key differences |
 | --- | --- | --- |
@@ -177,10 +205,24 @@ NEAR Intents Agent API when `NEAR_INTENTS_AGENT_API_KEY` and `AGENT_ID` are set:
   never sent; `X-API-Key` only goes to authenticated endpoints.
 - Base URL must be a plain HTTPS origin (HTTP only for localhost fakes);
   redirects are refused so the API key cannot be forwarded; responses are size
-  capped.
+  capped; shared transport hardening lives in `src/safe_http.py` (also used by
+  the optional OpenAI-compatible LLM client, which validates its base URL,
+  refuses redirects and caps response sizes too).
+- Resilience: every adapter call is read-only (dry quotes / GET metadata) and
+  uses a bounded retry policy — per-attempt timeout 15s, max 3 attempts,
+  exponential backoff 0.5s → 1s (capped at 4s) for network errors and
+  `408/425/429/5xx`. **4xx** responses, malformed payloads and policy warnings
+  are never retried. The `/v1/tokens` metadata cache has a 300s TTL
+  (`refresh=True` bypasses it). `readiness()` reports missing API key/agent id
+  locally with no network call.
 - Non-200, malformed JSON, `dry != true`, non-empty `warnings`, malformed
   quote/fee fields or unexpected types raise `AgentApiError`; the Validator
   fails closed to `reject_all` with no submission.
+- Recorded failure fixtures (`tests/fixtures/agent_api/`: 429, 503, malformed
+  JSON/shape, policy warning, timeout) drive regression tests; an optional
+  secret-gated live contract test (`tests/test_live_contract.py`) runs only
+  with `RUN_LIVE_CONTRACT=1` plus credentials (and `LIVE_CONTRACT_DRY_QUOTE=1`
+  for the funded dry quote).
 - `submit_intent()` makes **no HTTP call** and returns a labelled
   `DRY_RUN_ONLY` receipt (`live: false`, `chain: "agent-api-dry-run"`).
 - `get_reference_price()` can optionally read public `/v1/tokens` USD prices for
@@ -202,6 +244,7 @@ NEAR Intents Agent API when `NEAR_INTENTS_AGENT_API_KEY` and `AGENT_ID` are set:
 python3 run_demo.py --agent-api-status              # whoami / network / tokens smoke check
 python3 run_demo.py --agent-api "Swap 0.1 USDC to BNB privately with 1% slippage"
 python3 web.py --agent-api
+python3 evals/benchmark.py --live --iterations 5   # opt-in latency benchmark (read-only dry quotes)
 ```
 
 ## Eval harness
@@ -260,16 +303,37 @@ regardless of the selected live model.
 ### Unit tests & fuzz invariants
 
 ```bash
-python3 -m unittest discover -s tests -t .   # 162 stdlib unittest tests
+python3 -m unittest discover -s tests -t .   # 196 stdlib unittest tests (3 live-contract skipped by default)
 python3 evals/fuzz.py --seed 20261227 --iterations 250
 ```
 
-The unit suite covers models, profiles/env precedence, planner (including
+The unit suite covers models, profile/env precedence (ambient env ignored,
+namespaced deployment overrides, context-local isolation), planner (including
 live-LLM gap-filler boundaries and notes never sent to the LLM), firewall +
 sanitizer, validator, telemetry redaction, audit exporters, outbound boundary +
-spy adapter, adapter pricing/caching + Agent API dry-run/redirect/fail-closed
-behavior, policy mapping, pipeline orchestration + mode labels, minimal web UI
-(app + HTTP routes), eval-suite integrity and the gate's failure modes.
+spy adapter, adapter pricing/caching/TTL + retry/backoff/timeout + recorded
+failure fixtures + Agent API dry-run/redirect/fail-closed behavior, LLM client
+transport hardening (URL validation, no redirects, size cap), policy mapping,
+pipeline orchestration + mode labels + structured logs, minimal web UI
+(per-request policy concurrency, worker pool/503, deadline/504, auth, rate
+limit, readiness/liveness), eval-suite integrity and the gate's failure modes.
+
+### Latency benchmark
+
+```bash
+python3 evals/benchmark.py                                 # offline mock pipeline, 200 iterations
+python3 evals/benchmark.py --iterations 500 --json
+python3 evals/benchmark.py --live --iterations 5           # opt-in read-only Agent API dry quotes
+SSL_CERT_FILE=/etc/ssl/cert.pem python3 evals/benchmark.py --live   # macOS Python certs
+```
+
+The mock benchmark reports p50/p95/p99/mean latency (illustrative local run:
+sub-millisecond p50 for the mock pipeline). `--live` is read-only and uses the
+real Agent API dry-quote endpoint only (no live swap, no grant token, no funds
+move), reporting per-quote latency plus the `/v1/tokens` cold vs TTL-cached
+hit time (illustrative: ~6–7s per dry quote; token cache ~1.3s cold vs <0.1ms
+hit over a 300s TTL). Live credentials are needed; `--live` exits non-zero if
+any iteration fails.
 
 `evals/fuzz.py` generates seeded random intents, payloads, quotes and
 sensitive tokens and checks the invariants that must hold on *every* input:
@@ -301,6 +365,20 @@ python3 evals/gate.py --tolerance-benign 0.10 --tolerance-critical 0.0
   but never shrink), any failing case in the candidate report fails the gate,
   and a new candidate metric missing from the baseline fails until
   `--update-baseline` is run intentionally.
+
+## CI
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on pushes to
+`main` and pull requests:
+
+- **Python MVP (3.11 + 3.12):** unit tests, `evals/run_evals.py`,
+  `evals/gate.py`, `evals/fuzz.py --seed 20261227 --iterations 250`,
+  `evals/check_redaction.py`, and a mock CLI smoke run.
+- **TypeScript prototype (Node 24 + pnpm):** `pnpm install --frozen-lockfile`,
+  `pnpm test`, `pnpm typecheck`, `pnpm eval`.
+
+The live contract tests are skipped in CI (they require explicit opt-in and
+credentials); everything else runs offline with no secrets.
 
 ## Telemetry: redaction by default
 
@@ -341,7 +419,9 @@ an export is redacted first (`src/exporters.py`).
 
 ## Configuration (all optional)
 
-Copy `.env.example` to `.env` to override (env wins over profiles):
+Copy `.env.example` to `.env` to override. Named policy profiles are
+authoritative; legacy unprefixed policy env vars (`MAX_FEE_BPS`, etc.) are
+ignored. Explicit deployment overrides must use the `MVP_POLICY_*` namespace:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -353,7 +433,9 @@ Copy `.env.example` to `.env` to override (env wins over profiles):
 | `NEAR_INTENTS_AGENT_API_URL` | `https://api.agentsonintents.com` | plain origin; HTTPS required except localhost |
 | `AGENT_ID` | *(empty)* | agent identifier used in `/v1/agents/{id}/swap`; required for `agent_api` |
 | `QUOTE_PRICE_CHECK` | `false` | Validator reference-price sanity check (offline mock source, or `/v1/tokens` prices with Agent API adapter; there is no Binance/live oracle) |
-| `USER_MAX_TRADE_USD`, `USER_MAX_SLIPPAGE_BPS`, `MAX_FEE_BPS`, `FIREWALL_WARN_THRESHOLD`, `FIREWALL_BLOCK_THRESHOLD` | profile values | per-profile overrides |
+| `MVP_POLICY_USER_MAX_TRADE_USD`, `MVP_POLICY_USER_MAX_SLIPPAGE_BPS`, `MVP_POLICY_MAX_FEE_BPS`, `MVP_POLICY_FIREWALL_WARN_THRESHOLD`, `MVP_POLICY_FIREWALL_BLOCK_THRESHOLD` | profile values | explicit deployment overrides (win over the named profile; unprefixed legacy keys are ignored) |
+| `MVP_LOG_LEVEL` | `info` | structured JSON log level on stderr (`debug`/`info`/`warning`/`error`) |
+| `MVP_WEB_AUTH_TOKEN` | *(empty)* | bearer token for `/api/config` + `/api/run`; required when `web.py` binds off-loopback |
 
 `NEAR_INTENTS_AGENT_API_KEY`, `AGENT_ID` and any grant token are intentionally
 never printed; the adapter never reads or sends a grant token.
@@ -372,10 +454,12 @@ privacy-intents-mvp/
 ├── run_demo.py                  # CLI demo: trace + WARN diff + --policy/--export-audit/--agent-api
 ├── web.py                       # zero-dependency local web UI (dry-run only)
 ├── src/
-│   ├── config.py                # .env + profile loading (set_profile / active_profile)
+│   ├── config.py                # .env + profile loading (set_profile / policy_context / active_profile)
 │   ├── models.py                # strict Intent schema + validation
 │   ├── guidelines.py            # behavioral guidelines → LLM system prompts
-│   ├── llm_client.py            # OpenAI-compatible wrapper + mock
+│   ├── llm_client.py            # hardened OpenAI-compatible wrapper + mock
+│   ├── safe_http.py             # shared HTTPS/no-redirect/size-capped HTTP transport
+│   ├── observability.py         # structured JSON logs + request ids (redacted)
 │   ├── telemetry.py             # centralized redaction (PII/secrets/identifying amounts)
 │   ├── exporters.py             # sanitized audit bundles (md/json) → exports/
 │   ├── outbound.py              # outbound privacy boundary (strips notes)
@@ -394,8 +478,9 @@ privacy-intents-mvp/
 │   ├── check_redaction.py       # telemetry audit with negative + secrets controls
 │   ├── fuzz.py                  # seeded property/fuzz invariants for the whole pipeline
 │   ├── compare_models.py        # multi-model scoreboard → model_comparison.json
+│   ├── benchmark.py             # latency benchmark: mock default + opt-in live dry quotes
 │   └── report.json / model_comparison.json   # generated (redacted, dry-run labels)
-├── tests/                       # stdlib unittest suite (162 tests)
+├── tests/                       # stdlib unittest suite (196 tests; + fixtures/agent_api failure fixtures)
 └── exports/
     └── sample_audit.md          # one committed sanitized sample bundle
 ```

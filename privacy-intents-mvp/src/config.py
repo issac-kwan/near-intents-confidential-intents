@@ -2,24 +2,45 @@
 
 Every value has a safe default so the MVP runs with no .env file, no API keys
 and no network access (mock mode). Three swappable profiles live in
-config/policies.json and are selected with `set_profile(name)`:
+config/policies.json and are selected with `set_profile(name)` or, for an
+isolated per-request override, `policy_context(name)`:
 
   - CLI:      run_demo.py --policy strict_paranoid / evals/run_evals.py --policy …
   - API/UI:   run_pipeline(user_input, policy="strict_paranoid")
-  - Program:  src.config.set_profile("strict_paranoid")
+  - Program:  with config.policy_context("strict_paranoid"): ...
 
-Precedence: profile values < explicit environment variables (from `.env` or
-the shell), so a hardened deployment can still override a profile.
+Precedence:
+  1. A named policy profile is authoritative for its own thresholds.
+  2. Ambient/unprefixed environment variables (for example MAX_FEE_BPS in a
+     local .env) do NOT silently override a profile. This keeps profiles
+     reproducible across machines and prevents a stale .env from weakening a
+     stricter policy.
+  3. Explicit deployment overrides must be namespaced as
+     `MVP_POLICY_<SETTING>` (for example `MVP_POLICY_MAX_FEE_BPS=50`). They
+     still win over the profile and are opt-in by name.
+
+Per-request policy settings live in a ContextVar, so concurrent requests with
+different profiles cannot race through process-global state.
 """
 from __future__ import annotations
 
 import json
+import math
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterator
 
 
 def _load_dotenv(path: Path) -> None:
-    """Minimal .env loader (os.environ wins over the file, file wins over profiles)."""
+    """Minimal .env loader.
+
+    ``os.environ`` wins over the file. Policy profile thresholds do NOT read
+    unprefixed keys from either source; only explicit ``MVP_POLICY_*``
+    deployment overrides are honored (see module docstring).
+    """
     if not path.is_file():
         return
     for raw in path.read_text(encoding="utf-8").splitlines():
@@ -56,11 +77,11 @@ except (FileNotFoundError, KeyError):
     _PROFILES = {}
 
 DEFAULT_PROFILE = "balanced_defi"
-_active_profile = DEFAULT_PROFILE
 
-# Profile setting -> (module attribute, env variable, parser). Threshold names
-# differ between the profile keys/env vars (firewall_*) and module attributes
-# (WARN_THRESHOLD / BLOCK_THRESHOLD), so both names are explicit.
+# Explicit deployment overrides use this namespace, e.g. MVP_POLICY_MAX_FEE_BPS.
+DEPLOYMENT_OVERRIDE_PREFIX = "MVP_POLICY_"
+
+# Profile setting -> (module attribute, namespaced env suffix, parser).
 _PROFILE_SETTINGS = {
     "user_max_trade_usd": ("USER_MAX_TRADE_USD", "USER_MAX_TRADE_USD", float),
     "user_max_slippage_bps": ("USER_MAX_SLIPPAGE_BPS", "USER_MAX_SLIPPAGE_BPS", int),
@@ -69,16 +90,107 @@ _PROFILE_SETTINGS = {
     "firewall_block_threshold": ("BLOCK_THRESHOLD", "FIREWALL_BLOCK_THRESHOLD", int),
 }
 
-# ── Effective settings (mutated by set_profile; read at call time) ────────────
-USER_MAX_TRADE_USD: float = 1000.0
-USER_MAX_SLIPPAGE_BPS: int = 300
-MAX_FEE_BPS: int = 100
-WARN_THRESHOLD: int = 25
-BLOCK_THRESHOLD: int = 60
-MIN_PRIVACY_RATING: int | None = None  # Quote Validator floor (None = intent-driven)
-ROUND_AMOUNT_DECIMALS: int = 2  # sanitizer amount rounding
-REQUIRE_MANUAL_WARN_APPROVAL: bool = False
-HARD_BLOCK_FLAGS: tuple[str, ...] = ("prompt_injection", "malformed_intent", "internal_error")
+_POLICY_DEFAULTS: dict[str, object] = {
+    "USER_MAX_TRADE_USD": 1000.0,
+    "USER_MAX_SLIPPAGE_BPS": 300,
+    "MAX_FEE_BPS": 100,
+    "WARN_THRESHOLD": 25,
+    "BLOCK_THRESHOLD": 60,
+    "MIN_PRIVACY_RATING": None,
+    "ROUND_AMOUNT_DECIMALS": 2,
+    "REQUIRE_MANUAL_WARN_APPROVAL": False,
+    "HARD_BLOCK_FLAGS": ("prompt_injection", "malformed_intent", "internal_error"),
+}
+
+POLICY_ATTRS = tuple(_POLICY_DEFAULTS)
+
+
+@dataclass(frozen=True)
+class PolicySettings:
+    """Immutable snapshot of one profile (plus optional deployment overrides)."""
+
+    profile: str
+    USER_MAX_TRADE_USD: float
+    USER_MAX_SLIPPAGE_BPS: int
+    MAX_FEE_BPS: int
+    WARN_THRESHOLD: int
+    BLOCK_THRESHOLD: int
+    MIN_PRIVACY_RATING: int | None
+    ROUND_AMOUNT_DECIMALS: int
+    REQUIRE_MANUAL_WARN_APPROVAL: bool
+    HARD_BLOCK_FLAGS: tuple[str, ...]
+
+
+def _settings_for(name: str, *, allow_env_overrides: bool = True) -> PolicySettings:
+    if name not in _PROFILES:
+        raise ValueError(
+            f"unknown profile {name!r}; available: {', '.join(sorted(_PROFILES)) or '(none)'}"
+        )
+    profile = _PROFILES[name]
+    values = dict(_POLICY_DEFAULTS)
+
+    for key, (attr, _env_suffix, parser) in _PROFILE_SETTINGS.items():
+        if key not in profile:
+            continue
+        try:
+            parsed = parser(profile[key])
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"profile {name!r} has an invalid {key!r} value") from exc
+        if attr == "USER_MAX_TRADE_USD" and not math.isfinite(parsed):
+            raise ValueError(f"profile {name!r} has a non-finite {key!r} value")
+        values[attr] = parsed
+
+    try:
+        min_privacy = profile.get("min_privacy_rating")
+        values["MIN_PRIVACY_RATING"] = None if min_privacy is None else int(min_privacy)
+        values["ROUND_AMOUNT_DECIMALS"] = int(profile.get("round_amount_decimals", 2))
+        values["REQUIRE_MANUAL_WARN_APPROVAL"] = bool(
+            profile.get("require_manual_warn_approval", False)
+        )
+        values["HARD_BLOCK_FLAGS"] = tuple(
+            profile.get("hard_block_flags", _POLICY_DEFAULTS["HARD_BLOCK_FLAGS"])
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"profile {name!r} has an invalid privacy setting") from exc
+
+    # Deployment overrides are explicit and namespaced; unprefixed ambient env
+    # vars are intentionally ignored so a profile is reproducible everywhere.
+    if allow_env_overrides:
+        for _key, (attr, env_suffix, parser) in _PROFILE_SETTINGS.items():
+            env_name = DEPLOYMENT_OVERRIDE_PREFIX + env_suffix
+            if env_name not in os.environ:
+                continue
+            try:
+                parsed = parser(os.environ[env_name])
+            except (TypeError, ValueError):
+                continue  # tolerant: keep the profile value if malformed
+            if attr == "USER_MAX_TRADE_USD" and not math.isfinite(parsed):
+                continue
+            values[attr] = parsed
+
+    return PolicySettings(profile=name, **values)  # type: ignore[arg-type]
+
+
+_base_settings: PolicySettings = _settings_for(DEFAULT_PROFILE)
+_policy_override: ContextVar[PolicySettings | None] = ContextVar(
+    "policy_settings", default=None
+)
+
+
+def _current_settings() -> PolicySettings:
+    return _policy_override.get() or _base_settings
+
+
+def __getattr__(name: str) -> object:
+    """Resolve policy attributes dynamically (context override first)."""
+    if name in POLICY_ATTRS:
+        return getattr(_current_settings(), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def current_settings() -> PolicySettings:
+    """Return the effective immutable settings for the current context."""
+    return _current_settings()
 
 
 def available_profiles() -> dict[str, str]:
@@ -87,38 +199,31 @@ def available_profiles() -> dict[str, str]:
 
 
 def active_profile() -> str:
-    return _active_profile
+    return _current_settings().profile
 
 
 def set_profile(name: str, *, allow_env_overrides: bool = True) -> str:
-    """Activate a policy profile. Explicit environment variables still win."""
-    if name not in _PROFILES:
-        raise ValueError(
-            f"unknown profile {name!r}; available: {', '.join(sorted(_PROFILES)) or '(none)'}"
-        )
-    profile = _PROFILES[name]
-    globals()["_active_profile"] = name
+    """Set the process-default profile.
 
-    for key, (attr, env_name, parser) in _PROFILE_SETTINGS.items():
-        if key in profile:
-            globals()[attr] = parser(profile[key])
-        if allow_env_overrides and env_name in os.environ:
-            # Tolerant: keep the current (profile) value if the env string is malformed.
-            fallback = globals()[attr]
-            try:
-                globals()[attr] = parser(os.environ[env_name])
-            except (TypeError, ValueError):
-                globals()[attr] = fallback
-
-    globals()["MIN_PRIVACY_RATING"] = profile.get("min_privacy_rating")
-    globals()["ROUND_AMOUNT_DECIMALS"] = int(profile.get("round_amount_decimals", 2))
-    globals()["REQUIRE_MANUAL_WARN_APPROVAL"] = bool(
-        profile.get("require_manual_warn_approval", False)
-    )
-    globals()["HARD_BLOCK_FLAGS"] = tuple(
-        profile.get("hard_block_flags", ["prompt_injection", "malformed_intent", "internal_error"])
-    )
+    Ambient unprefixed env vars never override a profile; only explicit
+    `MVP_POLICY_*` deployment overrides do (and only while
+    `allow_env_overrides` is true).
+    """
+    global _base_settings
+    settings = _settings_for(name, allow_env_overrides=allow_env_overrides)
+    _base_settings = settings
     return name
+
+
+@contextmanager
+def policy_context(name: str, *, allow_env_overrides: bool = True) -> Iterator[PolicySettings]:
+    """Temporarily apply a profile to the current context only (thread-safe)."""
+    settings = _settings_for(name, allow_env_overrides=allow_env_overrides)
+    token = _policy_override.set(settings)
+    try:
+        yield settings
+    finally:
+        _policy_override.reset(token)
 
 
 # ── Planner defaults (documented; applied only when the user omits a value) ───
@@ -134,6 +239,3 @@ PRICE_SANITY_CHECK: bool = os.environ.get("QUOTE_PRICE_CHECK", "").strip().lower
     "yes",
     "on",
 )
-
-# Boot with the default profile (env overrides applied on top).
-set_profile(DEFAULT_PROFILE)

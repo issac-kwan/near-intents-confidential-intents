@@ -310,3 +310,93 @@ describe("DeterministicGuard — idempotency", () => {
     }
   });
 });
+
+describe("DeterministicGuard — durable state & locking", () => {
+  it("holds an exclusive lock file around guard state writes and supports re-entry", async () => {
+    const { existsSync } = await import("node:fs");
+    const { withGuardStateLock } = await import("../src/guard-state.js");
+    const dir = mkdtempSync(join(tmpdir(), "guard-lock-test-"));
+    try {
+      const statePath = join(dir, "guard-state.json");
+      const inside = withGuardStateLock(statePath, () => existsSync(`${statePath}.lock`));
+      expect(inside).toBe(true);
+      expect(existsSync(`${statePath}.lock`)).toBe(false);
+      // Nested acquisition in the same process must not deadlock.
+      expect(withGuardStateLock(statePath, () => withGuardStateLock(statePath, () => "ok"))).toBe("ok");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reclaims a stale lock and times out on a fresh lock held elsewhere", async () => {
+    const { utimesSync, writeFileSync } = await import("node:fs");
+    const { withGuardStateLock } = await import("../src/guard-state.js");
+    const dir = mkdtempSync(join(tmpdir(), "guard-lock-test-"));
+    try {
+      const statePath = join(dir, "guard-state.json");
+      const lockPath = `${statePath}.lock`;
+      writeFileSync(lockPath, "stale");
+      const old = new Date(Date.now() - 120_000);
+      utimesSync(lockPath, old, old);
+      expect(withGuardStateLock(statePath, () => "recovered", { staleMs: 30_000 })).toBe("recovered");
+
+      writeFileSync(lockPath, "held");
+      expect(() =>
+        withGuardStateLock(statePath, () => "never", { timeoutMs: 30, retryMs: 5 }),
+      ).toThrow(/locked by another process/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("writes state atomically with 0600 permissions and no temp/lock leftovers", async () => {
+    const { readdirSync, statSync } = await import("node:fs");
+    const dir = mkdtempSync(join(tmpdir(), "guard-state-test-"));
+    try {
+      const statePath = join(dir, "guard-state.json");
+      const g = new DeterministicGuard({ policy: policy(), prices: priceTable(), now: () => T0, statePath });
+      expect(g.authorize(swap("1000000", "k-atomic-0001"))).toMatchObject({ decision: "allow" });
+      expect(statSync(statePath).mode & 0o777).toBe(0o600);
+      const leftovers = readdirSync(dir).filter((name) => name.endsWith(".tmp") || name.endsWith(".lock"));
+      expect(leftovers).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("serializes shared-state guard instances by reloading under the lock", () => {
+    const dir = mkdtempSync(join(tmpdir(), "guard-shared-test-"));
+    try {
+      const statePath = join(dir, "guard-state.json");
+      const a = new DeterministicGuard({ policy: policy(), prices: priceTable(), now: () => T0, statePath });
+      const b = new DeterministicGuard({ policy: policy(), prices: priceTable(), now: () => T0, statePath });
+
+      expect(a.authorize(swap("1000000", "k-shared-0001"))).toMatchObject({
+        decision: "allow",
+        replay: false,
+      });
+      // b was constructed before a wrote; it must reload and see a's idempotency record.
+      expect(b.authorize(swap("1000000", "k-shared-0001"))).toMatchObject({
+        decision: "allow",
+        replay: true,
+      });
+      expect(b.authorize(swap("1000000", "k-shared-0002"))).toMatchObject({
+        decision: "allow",
+        replay: false,
+      });
+      // a refreshes reads / reloads on mutation and sees b's record too.
+      expect(a.authorize(swap("1000000", "k-shared-0002"))).toMatchObject({
+        decision: "allow",
+        replay: true,
+      });
+      b.recordResult("k-shared-0001", { ok: true });
+      expect(a.getResult("k-shared-0001")).toEqual({ ok: true });
+      expect(Object.keys(loadGuardState(statePath).idempotency).sort()).toEqual([
+        "k-shared-0001",
+        "k-shared-0002",
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

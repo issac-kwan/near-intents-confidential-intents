@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-mvp:
+    name: Python MVP (3.${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["11", "12"]
+    defaults:
+      run:
+        working-directory: privacy-intents-mvp
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.${{ matrix.python }}"
+
+      - name: Unit tests (stdlib only, no .env, live contract skipped)
+        run: python3 -m unittest discover -s tests -t . -v
+
+      - name: Deterministic evals
+        run: python3 evals/run_evals.py
+
+      - name: Baseline regression gate
+        run: python3 evals/gate.py
+
+      - name: Fuzz invariants
+        run: python3 evals/fuzz.py --seed 20261227 --iterations 250
+
+      - name: Redaction audit
+        run: python3 evals/check_redaction.py
+
+      - name: CLI smoke (mock dry-run)
+        run: python3 run_demo.py --yes >/dev/null
+
+  typescript-prototype:
+    name: TypeScript prototype (Node 24)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Deterministic evals
+        run: pnpm eval

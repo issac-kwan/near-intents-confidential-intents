@@ -93,6 +93,7 @@ def make_adapter(responder, **overrides):
         "base_url": "https://api.agentsonintents.com",
         "agent_id": "agent_test_1",
         "transport": transport,
+        "sleep": lambda _seconds: None,
     }
     kwargs.update(overrides)
     return AgentApiAdapter(**kwargs), transport

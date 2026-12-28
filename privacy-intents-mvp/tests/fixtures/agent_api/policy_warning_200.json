@@ -1,0 +1,35 @@
+{
+  "fixture": "policy_warning_200",
+  "description": "HTTP 200 dry quote with a policy warning (e.g. insufficient_balance); fail closed.",
+  "status": 200,
+  "body": {
+    "dry": true,
+    "type": "swap",
+    "quote": {
+      "amount_in": "100000000",
+      "amount_out": "212000000000000000",
+      "min_amount_out": "211000000000000000"
+    },
+    "spend": {
+      "amount_usd": "100",
+      "budget": {
+        "daily_usd": "500"
+      }
+    },
+    "owner_approval": false,
+    "fee": {
+      "percent": "0.3"
+    },
+    "warnings": [
+      {
+        "code": "insufficient_balance",
+        "detail": "agent balance is 0"
+      }
+    ]
+  },
+  "attempts": 1,
+  "expect_error_contains": [
+    "policy warning",
+    "insufficient_balance"
+  ]
+}

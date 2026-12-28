@@ -1,0 +1,11 @@
+{
+  "fixture": "timeout",
+  "description": "Transport raise (TimeoutError) instead of an HTTP response; bounded retry then fail closed.",
+  "kind": "timeout",
+  "error": "TimeoutError",
+  "attempts": 3,
+  "expect_error_contains": [
+    "network request failed",
+    "TimeoutError"
+  ]
+}

@@ -15,21 +15,34 @@ The UI exposes:
 - an always-visible mode banner (mock/live LLM, mock/agent_api_dry_run adapter,
   DRY-RUN ONLY execution).
 
-Security notes: stdlib only, binds to loopback by default, serves no external
-assets, renders all server data via textContent (no HTML injection), caps
-request bodies, serializes pipeline runs because policy thresholds are global,
-and returns only redacted responses/audit text.
+Security and reliability notes:
+- stdlib only; binds to loopback by default. Binding off-loopback requires a
+  bearer token (`--auth-token` or `MVP_WEB_AUTH_TOKEN`), and requests are
+  rate-limited per client IP.
+- serves no external assets, renders all server data via textContent (no HTML
+  injection), caps request bodies, and returns only redacted responses/audit.
+- policy selection is per-request (context-local), so concurrent runs with
+  different profiles cannot race.
+- pipeline runs execute in a bounded worker pool with a server-side request
+  deadline; structured JSON logs carry a request id and per-stage latency.
+- `/healthz` is liveness; `/readyz` checks adapter readiness (e.g. Agent API
+  key/agent id configured) without making network calls.
 """
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
+import math
+import os
 import sys
 import threading
+import time
+from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from src import config, telemetry
+from src import config, observability, telemetry
 from src.agents.firewall import sanitize_intent
 from src.exporters import render_audit
 from src.llm_client import get_llm_client
@@ -39,6 +52,10 @@ from src.pipeline import run_pipeline
 
 MAX_BODY_BYTES = 64 * 1024
 WARN_ACTIONS = {"sanitize", "original", "cancel"}
+DEFAULT_MAX_WORKERS = 4
+DEFAULT_REQUEST_DEADLINE_SEC = 60.0
+DEFAULT_RATE_LIMIT_PER_MINUTE = 120
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 INTENT_FIELDS = (
     "from_token",
     "to_token",
@@ -50,16 +67,106 @@ INTENT_FIELDS = (
 )
 
 
+class WebBusyError(RuntimeError):
+    """All bounded pipeline worker slots are busy."""
+
+
+class WebTimeoutError(RuntimeError):
+    """A pipeline run exceeded the server-side request deadline."""
+
+
+class RateLimiter:
+    """In-memory per-key sliding-window rate limiter (single process)."""
+
+    def __init__(self, limit: int, window_sec: float = 60.0, clock=time.monotonic):
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+            raise ValueError("rate limit must be a positive integer")
+        self.limit = limit
+        self.window_sec = float(window_sec)
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._hits: dict[str, list[float]] = {}
+
+    def check(self, key: str) -> float:
+        """Record a hit; return 0.0 if allowed, else seconds until retry."""
+        now = self._clock()
+        cutoff = now - self.window_sec
+        with self._lock:
+            stamps = [stamp for stamp in self._hits.get(key, []) if stamp > cutoff]
+            if len(stamps) >= self.limit:
+                self._hits[key] = stamps
+                return max(1.0, stamps[0] + self.window_sec - now)
+            stamps.append(now)
+            self._hits[key] = stamps
+            if len(self._hits) > 1024:
+                self._hits = {
+                    k: v for k, v in self._hits.items() if v and v[-1] > cutoff
+                }
+            return 0.0
+
+
+def is_loopback_host(host: str) -> bool:
+    return (host or "").strip().lower() in LOOPBACK_HOSTS
+
+
+def validate_bind_security(host: str, auth_token: str | None) -> str:
+    """Fail closed when binding off-loopback without an auth token."""
+    token = (auth_token or "").strip()
+    if not is_loopback_host(host) and not token:
+        raise ValueError(
+            "Refusing to bind to a non-loopback host without auth: pass --auth-token "
+            "or set MVP_WEB_AUTH_TOKEN."
+        )
+    return token
+
+
 class WebApp:
     """Framework-free application object shared by the HTTP handler and tests."""
 
-    def __init__(self, *, adapter=None, llm=None, default_profile: str | None = None):
+    def __init__(
+        self,
+        *,
+        adapter=None,
+        llm=None,
+        default_profile: str | None = None,
+        max_workers: int = DEFAULT_MAX_WORKERS,
+        request_deadline_sec: float = DEFAULT_REQUEST_DEADLINE_SEC,
+        rate_limit_per_minute: int = DEFAULT_RATE_LIMIT_PER_MINUTE,
+        auth_token: str | None = None,
+    ):
         self.adapter = adapter or create_adapter("mock")
         self.llm = llm or get_llm_client()
         self.default_profile = default_profile or config.DEFAULT_PROFILE
         if self.default_profile not in config.available_profiles():
             raise ValueError(f"unknown policy profile: {self.default_profile!r}")
-        self._lock = threading.Lock()
+        if (
+            isinstance(max_workers, bool)
+            or not isinstance(max_workers, int)
+            or max_workers <= 0
+        ):
+            raise ValueError("max_workers must be a positive integer")
+        if (
+            isinstance(request_deadline_sec, bool)
+            or not isinstance(request_deadline_sec, (int, float))
+            or not math.isfinite(request_deadline_sec)
+            or request_deadline_sec <= 0
+        ):
+            raise ValueError("request_deadline_sec must be a positive number")
+        token = auth_token if auth_token is not None else os.environ.get("MVP_WEB_AUTH_TOKEN", "")
+        self.auth_token = (token or "").strip()
+        self.max_workers = max_workers
+        self.request_deadline_sec = float(request_deadline_sec)
+        self.rate_limiter = RateLimiter(rate_limit_per_minute)
+        self._executor = ThreadPoolExecutor(
+            max_workers=max_workers, thread_name_prefix="pipeline"
+        )
+        self._slots = threading.BoundedSemaphore(max_workers)
+        self._closed = False
+
+    def close(self) -> None:
+        if not self._closed:
+            self._closed = True
+            self._executor.shutdown(wait=False, cancel_futures=True)
 
     def mode_info(self) -> dict:
         return {
@@ -70,6 +177,38 @@ class WebApp:
             "label": "DRY-RUN ONLY — no live trades are ever submitted",
         }
 
+    def readiness(self) -> dict:
+        """Liveness/readiness split: local config check, no network call."""
+        adapter_mode = getattr(self.adapter, "mode", "mock")
+        adapter_state: dict = {"ready": True, "mode": adapter_mode, "reasons": []}
+        check = getattr(self.adapter, "readiness", None)
+        if callable(check):
+            try:
+                reported = check()
+                if isinstance(reported, dict):
+                    adapter_state = {
+                        "ready": bool(reported.get("ready", False)),
+                        "mode": str(reported.get("mode", adapter_mode)),
+                        "reasons": list(reported.get("reasons", [])),
+                    }
+                else:
+                    adapter_state = {
+                        "ready": False,
+                        "mode": adapter_mode,
+                        "reasons": ["adapter_readiness_malformed"],
+                    }
+            except Exception:  # noqa: BLE001 — readiness must fail closed
+                adapter_state = {
+                    "ready": False,
+                    "mode": adapter_mode,
+                    "reasons": ["adapter_readiness_error"],
+                }
+        return {
+            "ready": bool(adapter_state["ready"]),
+            "mode": self.mode_info(),
+            "adapter": adapter_state,
+        }
+
     def config_payload(self) -> dict:
         return {
             "profiles": [
@@ -78,6 +217,11 @@ class WebApp:
             ],
             "default_profile": self.default_profile,
             "mode": self.mode_info(),
+            "limits": {
+                "max_workers": self.max_workers,
+                "request_deadline_sec": self.request_deadline_sec,
+                "auth_required": bool(self.auth_token),
+            },
         }
 
     @staticmethod
@@ -99,6 +243,24 @@ class WebApp:
                 raise ValueError("input object is empty")
             return raw_input
         raise ValueError("input must be text or a JSON object")
+
+    def _prepare(
+        self, raw_input: object, policy: str | None, warn_action: str | None
+    ) -> tuple[str | dict, str, str | None]:
+        user_input = self._parse_input(raw_input)
+        if policy is not None and not isinstance(policy, str):
+            raise ValueError("policy must be a string")
+        profile = (policy or self.default_profile).strip()
+        if profile not in config.available_profiles():
+            raise ValueError(
+                f"unknown policy profile {profile!r}; available: "
+                + ", ".join(sorted(config.available_profiles()))
+            )
+        if warn_action in (None, "", "none"):
+            warn_action = None
+        elif not isinstance(warn_action, str) or warn_action not in WARN_ACTIONS:
+            raise ValueError("warn_action must be one of: sanitize, original, cancel")
+        return user_input, profile, warn_action
 
     @staticmethod
     def _warn_review(intent: Intent, verdict=None) -> dict:
@@ -124,80 +286,147 @@ class WebApp:
             "diff": rows,
         }
 
+    def _execute(
+        self,
+        prepared: tuple[str | dict, str, str | None],
+        *,
+        request_id: str | None = None,
+    ) -> dict:
+        user_input, profile, warn_action = prepared
+        request_id = request_id or observability.new_request_id()
+        started = time.perf_counter()
+
+        def resolve_warn(_verdict, intent: Intent) -> Intent | None:
+            if warn_action == "cancel":
+                return None
+            if warn_action == "original":
+                return intent
+            # "sanitize" (or a resolved WARN): safe version unless there is
+            # nothing to sanitize.
+            sanitized, changes = sanitize_intent(intent)
+            return sanitized if changes else intent
+
+        # No action yet means "pause and show the WARN review panel" for every
+        # profile (the web UI is human-in-the-loop). Passing an action counts as
+        # explicit human approval for strict profiles.
+        handler = resolve_warn if warn_action is not None else (lambda _v, _i: None)
+        try:
+            # Per-request policy context (no process-global mutation, no lock).
+            result = run_pipeline(
+                user_input,
+                llm=self.llm,
+                adapter=self.adapter,
+                on_warn=handler,
+                policy=profile,
+                request_id=request_id,
+            )
+        except Exception as exc:  # noqa: BLE001 — log and re-raise
+            observability.log_event(
+                "request_failed",
+                level="error",
+                request_id=request_id,
+                profile=profile,
+                status="unhandled_error",
+                error_type=type(exc).__name__,
+                duration_ms=round((time.perf_counter() - started) * 1000, 2),
+            )
+            raise
+
+        pending_warn = (
+            warn_action is None
+            and result.verdict is not None
+            and result.verdict.decision == "WARN"
+            and result.final_status == "awaiting_confirmation"
+        )
+        review = (
+            self._warn_review(result.plan.intent, result.verdict)
+            if pending_warn
+            else None
+        )
+        payload = {
+            "request_id": request_id,
+            "mode": {
+                "llm": result.llm_mode,
+                "adapter": result.adapter_mode,
+                "execution": result.execution_mode,
+            },
+            "profile": profile,
+            "final_status": result.final_status,
+            "timings_ms": result.timings_ms,
+            "pending_warn": pending_warn,
+            "warn_review": review,
+            "steps": result.steps,
+            "audit_md": render_audit(result, fmt="md"),
+        }
+        observability.log_event(
+            "request_complete",
+            request_id=request_id,
+            profile=profile,
+            final_status=result.final_status,
+            duration_ms=round((time.perf_counter() - started) * 1000, 2),
+        )
+        # Everything returned to the browser passes the redaction layer.
+        return telemetry.redact(payload)
+
     def run(
         self,
         raw_input: object,
         *,
         policy: str | None = None,
         warn_action: str | None = None,
+        request_id: str | None = None,
     ) -> dict:
-        user_input = self._parse_input(raw_input)
-        if policy is not None and not isinstance(policy, str):
-            raise ValueError("policy must be a string")
-        profile = (policy or self.default_profile).strip()
-        if profile not in config.available_profiles():
-            raise ValueError(
-                f"unknown policy profile {profile!r}; available: "
-                + ", ".join(sorted(config.available_profiles()))
+        """Run one request synchronously under an isolated policy context."""
+        return self._execute(
+            self._prepare(raw_input, policy, warn_action), request_id=request_id
+        )
+
+    def run_bounded(
+        self,
+        raw_input: object,
+        *,
+        policy: str | None = None,
+        warn_action: str | None = None,
+        request_id: str | None = None,
+    ) -> dict:
+        """Run in the bounded worker pool, failing fast when busy or timed out."""
+        prepared = self._prepare(raw_input, policy, warn_action)
+        request_id = request_id or observability.new_request_id()
+        if self._closed:
+            raise WebBusyError("server is shutting down")
+        if not self._slots.acquire(blocking=False):
+            observability.log_event(
+                "request_rejected",
+                level="warning",
+                request_id=request_id,
+                status="busy",
+                max_workers=self.max_workers,
             )
-        if warn_action in (None, "", "none"):
-            warn_action = None
-        elif not isinstance(warn_action, str) or warn_action not in WARN_ACTIONS:
-            raise ValueError("warn_action must be one of: sanitize, original, cancel")
-
-        with self._lock:
-            previous_profile = config.active_profile()
-            try:
-                config.set_profile(profile)
-
-                def resolve_warn(_verdict, intent: Intent) -> Intent | None:
-                    if warn_action == "cancel":
-                        return None
-                    if warn_action == "original":
-                        return intent
-                    # "sanitize" (or a resolved WARN): safe version unless there
-                    # is nothing to sanitize.
-                    sanitized, changes = sanitize_intent(intent)
-                    return sanitized if changes else intent
-
-                # No action yet means "pause and show the WARN review panel"
-                # for every profile (the web UI is human-in-the-loop). Passing
-                # an action counts as explicit human approval for strict profiles.
-                handler = resolve_warn if warn_action is not None else (lambda _v, _i: None)
-                result = run_pipeline(
-                    user_input,
-                    llm=self.llm,
-                    adapter=self.adapter,
-                    on_warn=handler,
-                )
-                pending_warn = (
-                    warn_action is None
-                    and result.verdict is not None
-                    and result.verdict.decision == "WARN"
-                    and result.final_status == "awaiting_confirmation"
-                )
-                review = (
-                    self._warn_review(result.plan.intent, result.verdict)
-                    if pending_warn
-                    else None
-                )
-                payload = {
-                    "mode": {
-                        "llm": result.llm_mode,
-                        "adapter": result.adapter_mode,
-                        "execution": result.execution_mode,
-                    },
-                    "profile": profile,
-                    "final_status": result.final_status,
-                    "pending_warn": pending_warn,
-                    "warn_review": review,
-                    "steps": result.steps,
-                    "audit_md": render_audit(result, fmt="md"),
-                }
-                # Everything returned to the browser passes the redaction layer.
-                return telemetry.redact(payload)
-            finally:
-                config.set_profile(previous_profile)
+            raise WebBusyError("all pipeline workers are busy; retry shortly")
+        try:
+            future: Future = self._executor.submit(
+                self._execute, prepared, request_id=request_id
+            )
+        except Exception:
+            self._slots.release()
+            raise
+        # Release the slot when the worker actually finishes (even if the HTTP
+        # caller already timed out), keeping the bound strict.
+        future.add_done_callback(lambda _fut: self._slots.release())
+        try:
+            return future.result(timeout=self.request_deadline_sec)
+        except FutureTimeoutError as exc:
+            future.cancel()
+            observability.log_event(
+                "request_timeout",
+                level="warning",
+                request_id=request_id,
+                status="timeout",
+                deadline_ms=round(self.request_deadline_sec * 1000, 2),
+            )
+            raise WebTimeoutError(
+                f"request exceeded the {self.request_deadline_sec:g}s deadline"
+            ) from exc
 
 
 PAGE_HTML = """<!doctype html>
@@ -491,7 +720,7 @@ PAGE_HTML = """<!doctype html>
 
 
 class WebHandler(BaseHTTPRequestHandler):
-    server_version = "PrivacyIntentsMVP/1.0"
+    server_version = "PrivacyIntentsMVP/1.1"
 
     def log_message(self, fmt, *args):  # noqa: A002 — silence default request logging
         return
@@ -500,7 +729,13 @@ class WebHandler(BaseHTTPRequestHandler):
     def app(self) -> WebApp:
         return self.server.app  # type: ignore[attr-defined]
 
-    def _send(self, status: int, body: bytes, content_type: str) -> None:
+    def _send(
+        self,
+        status: int,
+        body: bytes,
+        content_type: str,
+        extra_headers: dict[str, str] | None = None,
+    ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -508,6 +743,10 @@ class WebHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
+        if getattr(self, "_request_id", ""):
+            self.send_header("X-Request-Id", self._request_id)
+        for key, value in (extra_headers or {}).items():
+            self.send_header(key, value)
         self.send_header(
             "Content-Security-Policy",
             "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
@@ -516,63 +755,186 @@ class WebHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_json(self, status: int, payload: dict) -> None:
+    def _send_json(
+        self,
+        status: int,
+        payload: dict,
+        extra_headers: dict[str, str] | None = None,
+    ) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self._send(status, body, "application/json; charset=utf-8")
+        self._send(status, body, "application/json; charset=utf-8", extra_headers)
+
+    def _authorized(self) -> bool:
+        token = self.app.auth_token
+        if not token:
+            return True
+        provided = ""
+        auth = self.headers.get("Authorization") or ""
+        if auth.lower().startswith("bearer "):
+            provided = auth[7:].strip()
+        if not provided:
+            provided = (self.headers.get("X-API-Token") or "").strip()
+        return bool(provided) and hmac.compare_digest(provided, token)
+
+    def _require_auth(self) -> bool:
+        if self._authorized():
+            return True
+        observability.log_event(
+            "request_rejected",
+            level="warning",
+            request_id=self._request_id,
+            status="unauthorized",
+            path=urlsplit(self.path).path,
+        )
+        self._send_json(
+            401,
+            {"error": "unauthorized"},
+            {"WWW-Authenticate": 'Bearer realm="privacy-intents-mvp"'},
+        )
+        return False
 
     def do_GET(self) -> None:  # noqa: N802 — http.server naming
+        self._request_id = observability.new_request_id()
+        started = time.perf_counter()
         path = urlsplit(self.path).path
+        status = 404
         if path == "/":
+            status = 200
             self._send(200, PAGE_HTML.encode("utf-8"), "text/html; charset=utf-8")
         elif path == "/api/config":
+            if not self._require_auth():
+                return
+            status = 200
             self._send_json(200, self.app.config_payload())
-        elif path == "/healthz":
+        elif path in ("/healthz", "/livez"):
+            status = 200
             self._send_json(200, {"ok": True})
+        elif path == "/readyz":
+            ready = self.app.readiness()
+            status = 200 if ready["ready"] else 503
+            self._send_json(status, ready)
         else:
             self._send_json(404, {"error": "not found"})
+        observability.log_event(
+            "http_request",
+            request_id=self._request_id,
+            method="GET",
+            path=path,
+            status=status,
+            duration_ms=round((time.perf_counter() - started) * 1000, 2),
+        )
 
     def do_POST(self) -> None:  # noqa: N802 — http.server naming
+        self._request_id = observability.new_request_id()
+        started = time.perf_counter()
         path = urlsplit(self.path).path
+        status = 404
+
+        def finish() -> None:
+            observability.log_event(
+                "http_request",
+                request_id=self._request_id,
+                method="POST",
+                path=path,
+                status=status,
+                duration_ms=round((time.perf_counter() - started) * 1000, 2),
+            )
+
         if path != "/api/run":
             self._send_json(404, {"error": "not found"})
+            finish()
             return
+
+        client_key = (self.client_address[0] if self.client_address else "unknown") or "unknown"
+        retry_after = self.app.rate_limiter.check(client_key)
+        if retry_after > 0:
+            status = 429
+            observability.log_event(
+                "request_rejected",
+                level="warning",
+                request_id=self._request_id,
+                status="rate_limited",
+                client=client_key,
+            )
+            self._send_json(
+                429,
+                {"error": "rate limit exceeded"},
+                {"Retry-After": str(int(math.ceil(retry_after)))},
+            )
+            finish()
+            return
+
+        if not self._require_auth():
+            status = 401
+            finish()
+            return
+
         content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         if content_type != "application/json":
+            status = 415
             self._send_json(415, {"error": "Content-Type must be application/json"})
+            finish()
             return
         try:
             length = int(self.headers.get("Content-Length") or "")
         except ValueError:
+            status = 400
             self._send_json(400, {"error": "Content-Length is required"})
+            finish()
             return
         if length <= 0:
+            status = 400
             self._send_json(400, {"error": "request body is required"})
+            finish()
             return
         if length > MAX_BODY_BYTES:
+            status = 413
             self._send_json(413, {"error": "request body is too large"})
+            finish()
             return
         raw = self.rfile.read(length)
         try:
             payload = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
+            status = 400
             self._send_json(400, {"error": "request body must be valid JSON"})
+            finish()
             return
         if not isinstance(payload, dict):
+            status = 400
             self._send_json(400, {"error": "request body must be a JSON object"})
+            finish()
             return
         try:
-            result = self.app.run(
+            result = self.app.run_bounded(
                 payload.get("input"),
                 policy=payload.get("policy"),
                 warn_action=payload.get("warn_action"),
+                request_id=self._request_id,
             )
         except ValueError as exc:
+            status = 400
             self._send_json(400, {"error": telemetry.redact_text(str(exc))})
+            finish()
+            return
+        except WebBusyError as exc:
+            status = 503
+            self._send_json(503, {"error": str(exc)}, {"Retry-After": "1"})
+            finish()
+            return
+        except WebTimeoutError as exc:
+            status = 504
+            self._send_json(504, {"error": str(exc)})
+            finish()
             return
         except Exception:  # noqa: BLE001 — never leak internals to the browser
+            status = 500
             self._send_json(500, {"error": "internal error while running the pipeline"})
+            finish()
             return
+        status = 200
         self._send_json(200, result)
+        finish()
 
 
 def make_server(host: str, port: int, app: WebApp) -> ThreadingHTTPServer:
@@ -596,7 +958,38 @@ def main() -> None:
         action="store_true",
         help="use the read-only Agent API dry-quote adapter (requires API key + AGENT_ID)",
     )
+    parser.add_argument(
+        "--max-workers",
+        type=int,
+        default=DEFAULT_MAX_WORKERS,
+        help=f"bounded pipeline worker pool size (default: {DEFAULT_MAX_WORKERS})",
+    )
+    parser.add_argument(
+        "--request-deadline",
+        type=float,
+        default=DEFAULT_REQUEST_DEADLINE_SEC,
+        help=f"server-side pipeline deadline in seconds (default: {DEFAULT_REQUEST_DEADLINE_SEC:g})",
+    )
+    parser.add_argument(
+        "--rate-limit",
+        type=int,
+        default=DEFAULT_RATE_LIMIT_PER_MINUTE,
+        help=f"requests per minute per client IP (default: {DEFAULT_RATE_LIMIT_PER_MINUTE})",
+    )
+    parser.add_argument(
+        "--auth-token",
+        default=None,
+        help="bearer token required for /api/config and /api/run (or MVP_WEB_AUTH_TOKEN); "
+        "required when binding off-loopback",
+    )
     args = parser.parse_args()
+
+    auth_token = args.auth_token if args.auth_token is not None else os.environ.get("MVP_WEB_AUTH_TOKEN", "")
+    try:
+        auth_token = validate_bind_security(args.host, auth_token)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(2)
 
     adapter = create_adapter("agent_api" if args.agent_api else "mock")
     if args.agent_api and (
@@ -609,12 +1002,21 @@ def main() -> None:
         )
         sys.exit(2)
 
-    app = WebApp(adapter=adapter, default_profile=args.policy)
+    app = WebApp(
+        adapter=adapter,
+        default_profile=args.policy,
+        max_workers=args.max_workers,
+        request_deadline_sec=args.request_deadline,
+        rate_limit_per_minute=args.rate_limit,
+        auth_token=auth_token,
+    )
     server = make_server(args.host, args.port, app)
     mode = app.mode_info()
     print(
         f"Serving http://{args.host}:{args.port} · LLM={mode['llm']} · "
-        f"adapter={mode['adapter']} · execution={mode['execution']} (no live trades)"
+        f"adapter={mode['adapter']} · execution={mode['execution']} (no live trades) · "
+        f"max_workers={app.max_workers} · deadline={app.request_deadline_sec:g}s · "
+        f"auth={'on' if app.auth_token else 'off (loopback only)'}"
     )
     try:
         server.serve_forever()
@@ -622,6 +1024,7 @@ def main() -> None:
         print("\nShutting down.")
     finally:
         server.server_close()
+        app.close()
 
 
 if __name__ == "__main__":

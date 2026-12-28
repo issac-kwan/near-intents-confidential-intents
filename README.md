@@ -5,7 +5,7 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 > **Two deliverables in this repo — which should I run?**
 >
 > - **Python MVP (primary evaluated demo / hackathon showcase):** [`privacy-intents-mvp/`](privacy-intents-mvp/README.md) — self-contained, stdlib-only 3-agent pipeline with a minimal web UI, 84-case adversarial eval suite, per-category Firewall metrics, baseline gate, outbound privacy boundary, optional **read-only** real Agent API dry quotes, and a threat model. Runs with zero keys, zero network, and is **dry-run only** (no live execution or wallet signing). Start with `cd privacy-intents-mvp && python3 web.py` or `python3 run_demo.py`.
-> - **TypeScript Day 1–3 prototype (below):** the original live-onboarding/guard/dashboard code that uses the official SDK + owner signing. Its offline tests, evals and dashboard pass; live owner-account activation + `d1:create-agent` completed on 2026-12-28, while the funded deposit/quote and live swap have not been executed. It is kept as the production-path prototype, not required to run the Python MVP.
+> - **TypeScript Day 1–3 prototype (below):** the original live-onboarding/guard/dashboard code that uses the official SDK + owner signing. Its offline tests, evals and dashboard pass; live owner-account activation + `d1:create-agent`, the 1 USDC(Base) deposit and funded dry quotes completed on 2026-12-28, while the live swap has not been executed. It is kept as the production-path prototype, not required to run the Python MVP.
 >
 > Both parts clearly label mock/simulated components; never commit `.env`, keys or grant tokens.
 
@@ -27,7 +27,7 @@ The TypeScript repo is deliberately split into three testable layers:
 | Public API check (`GET /v1/network`, `GET /v1/tokens`) | **Done** — mainnet operational; **4 target assets found**, including USDT/USDC/BNB on **BSC** (`GET /v1/tokens` lists 46 BSC assets). Evidence: [`docs/evidence/day1-public-check.txt`](docs/evidence/day1-public-check.txt). |
 | Policy JSON + validation | **Done** — strict zod schema, fail-closed loader. |
 | Owner signing (`nep413`, `nep366`) | **Done** — unit tested with injectable access-key provider. |
-| Day 2 guard / tools / trajectory / mock API | **Done** — 70 tests passing. |
+| Day 2 guard / tools / trajectory / mock API | **Done** — 74 tests passing (includes durable/locked guard-state persistence). |
 | Eval suite (10 scenarios) | **Done offline** — **10/10 scenarios, 58/58 grader checks, 30/30 invariants**. See [`EVAL_REPORT.md`](EVAL_REPORT.md). |
 | Day 3 dashboard/UI | **Done** — local read-only dashboard over traces, evals and live inspect (`pnpm d3:dashboard`). |
 | Partner API key + owner key preflight | **Verified live** — `pnpm d1:check` passed against the real API (`whoami`, 266 tokens / 46 BSC, policy + owner key format). Partner API key and a generated dedicated owner key are in local `.env`. |
@@ -46,7 +46,7 @@ Requirements: **Node 24+** (SDK engines `>=24`), `pnpm`.
 ```bash
 pnpm install
 pnpm typecheck
-pnpm test          # 70 tests, offline, no network
+pnpm test          # 74 tests, offline, no network
 pnpm eval          # 10-scenario deterministic eval suite → EVAL_REPORT.md
 pnpm d2:demo       # scripted agent session through the guard + trajectory (mock API)
 pnpm d3:dashboard  # local read-only dashboard at http://127.0.0.1:4173
@@ -358,6 +358,8 @@ Withdrawals are disabled by the empty destination list. To test a BSC withdrawal
 - **Secrets:** partner API key and owner private key stay in `.env` (never committed). `state/` is gitignored and stores the grant token, guard ledger, generated intents and traces. Trajectory logging redacts common secret keys; grant tokens are never sent to the API (only their commitment).
 - **Two independent safety gates:** write operations (`create agent`, `issue grant`, `deposit`) require `AGENT_ALLOW_WRITES=true`; live money actions require `AGENT_EXECUTE=true`. Both default to `false`.
 - **Fail closed:** unknown/invalid policy fields, malformed amounts, missing prices for a capped budget, missing grant token for live actions, malformed Idempotency-Keys — all deny locally before any network write.
+- **Durable guard state:** `state/guard-state*.json` is written atomically (temp file + `fsync` + rename, mode `0600`) under an exclusive `.lock` file; concurrent guard instances reload under the lock so the idempotency ledger cannot be clobbered or double-spent. Stale locks from crashed processes are reclaimed after 30s; state-file lock waits time out fail-closed after 5s.
+- **CI:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs Python 3.11/3.12 tests + evals + baseline gate + fuzz + redaction audit, and Node 24 `pnpm test` / `pnpm typecheck` / `pnpm eval`.
 - **No automatic retries:** the SDK never retries money actions; the tool layer never resubmits. On `UNCERTAIN` or a crash, reconcile with `getStatus` / `lookupOperations` using the original key. A resolved `SUCCESS` from lookup is cached and returned as `recovered: true` rather than resubmitted.
 - **Mock API scope:** `src/mock-api.ts` is a transport/idempotency mock for offline tests and evals — not a model of the API's on-chain enforcement. Live security comes from the owner-signed policy, the grant credential and NEAR Intents' confidential execution environment.
 - **Dedicated owner account:** use a low-value NEAR account for `AGENT_OWNER_ACCOUNT_ID`; the owner key is the ultimate authority over the agent (policy, grants, freeze).

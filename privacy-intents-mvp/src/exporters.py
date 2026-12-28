@@ -68,7 +68,8 @@ def build_bundle(result: PipelineResult, *, llm_mode: str | None = None) -> dict
 
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "profile": config.active_profile(),
+        "request_id": result.request_id,
+        "profile": result.profile or config.active_profile(),
         "llm_mode": llm_mode or result.llm_mode,
         "adapter_mode": result.adapter_mode,
         "execution_mode": result.execution_mode,

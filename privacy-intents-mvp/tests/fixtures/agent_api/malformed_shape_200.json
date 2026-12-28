@@ -1,0 +1,15 @@
+{
+  "fixture": "malformed_shape_200",
+  "description": "HTTP 200 JSON dry quote missing quote/spend fields; fail closed, no retry.",
+  "status": 200,
+  "body": {
+    "dry": true,
+    "type": "swap",
+    "owner_approval": false,
+    "warnings": []
+  },
+  "attempts": 1,
+  "expect_error_contains": [
+    "no quote"
+  ]
+}

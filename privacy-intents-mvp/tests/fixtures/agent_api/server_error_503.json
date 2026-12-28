@@ -1,0 +1,16 @@
+{
+  "fixture": "server_error_503",
+  "description": "Agent API 503 upstream-unavailable response; transient and retryable.",
+  "status": 503,
+  "body": {
+    "error": {
+      "code": "upstream_unavailable",
+      "message": "Temporary upstream failure"
+    }
+  },
+  "attempts": 3,
+  "expect_error_contains": [
+    "HTTP 503",
+    "upstream_unavailable"
+  ]
+}

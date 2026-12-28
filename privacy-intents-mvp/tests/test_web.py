@@ -1,15 +1,78 @@
 """Tests for the minimal zero-dependency web UI (web.py)."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 from src import config, telemetry
+from src.agent_api_adapter import AgentApiAdapter
 from src.near_intents_adapter import MockNearIntentsAdapter
-from web import WebApp, make_server
+from web import (
+    WebApp,
+    WebBusyError,
+    WebTimeoutError,
+    is_loopback_host,
+    make_server,
+    validate_bind_security,
+)
+
+
+class BlockingAdapter(MockNearIntentsAdapter):
+    """Test adapter that blocks inside get_quotes until released."""
+
+    def __init__(self):
+        self.started = threading.Event()
+        self.release = threading.Event()
+        self.finished = threading.Event()
+
+    def get_quotes(self, intent):
+        self.started.set()
+        self.release.wait(timeout=5)
+        try:
+            return super().get_quotes(intent)
+        finally:
+            self.finished.set()
+
+
+def start_test_server(app):
+    server = make_server("127.0.0.1", 0, app)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, thread, f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def stop_test_server(server, thread, app):
+    server.shutdown()
+    server.server_close()
+    thread.join(timeout=2)
+    app.close()
+
+
+def http_request(base, path, *, data=None, content_type="application/json", method=None, headers=None):
+    request_headers = dict(headers or {})
+    body = None
+    if data is not None:
+        if isinstance(data, (dict, list)):
+            body = json.dumps(data).encode("utf-8")
+        elif isinstance(data, str):
+            body = data.encode("utf-8")
+        else:
+            body = data
+        if content_type:
+            request_headers["Content-Type"] = content_type
+    req = urllib.request.Request(base + path, data=body, headers=request_headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as response:
+            return response.status, dict(response.headers), response.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, dict(exc.headers), exc.read()
 
 
 class WebAppTests(unittest.TestCase):
@@ -18,6 +81,7 @@ class WebAppTests(unittest.TestCase):
         self.app = WebApp(adapter=MockNearIntentsAdapter())
 
     def tearDown(self):
+        self.app.close()
         config.set_profile("balanced_defi")
 
     def test_mode_and_config_expose_labels_and_profiles(self):
@@ -111,6 +175,299 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(payload["final_status"], "submitted")
 
 
+class WebHardeningTests(unittest.TestCase):
+    def setUp(self):
+        config.set_profile("balanced_defi")
+
+    def tearDown(self):
+        config.set_profile("balanced_defi")
+
+    def test_concurrent_requests_use_isolated_policy_contexts(self):
+        app = WebApp(adapter=MockNearIntentsAdapter(), max_workers=8)
+        try:
+            def call(index):
+                policy = "strict_paranoid" if index % 2 else "balanced_defi"
+                return index, policy, app.run(
+                    "Swap 100 USDC to BNB privately",
+                    policy=policy,
+                    request_id=f"req-{index:04d}",
+                )
+
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(call, range(24)))
+
+            for index, policy, payload in results:
+                self.assertEqual(payload["request_id"], f"req-{index:04d}")
+                self.assertEqual(payload["profile"], policy)
+                if policy == "strict_paranoid":
+                    self.assertEqual(payload["final_status"], "rejected_all_quotes")
+                else:
+                    self.assertEqual(payload["final_status"], "submitted")
+            # No request mutated the process default profile.
+            self.assertEqual(config.active_profile(), "balanced_defi")
+        finally:
+            app.close()
+
+    def test_structured_json_logs_carry_request_id_and_stage_timings(self):
+        app = WebApp(adapter=MockNearIntentsAdapter())
+        buffer = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(buffer):
+                payload = app.run(
+                    "Swap 100 USDC to BNB privately",
+                    policy="balanced_defi",
+                    request_id="request-fixed-001",
+                )
+        finally:
+            app.close()
+        self.assertEqual(payload["request_id"], "request-fixed-001")
+        self.assertIn("timings_ms", payload)
+        self.assertIn("planner", payload["timings_ms"])
+
+        lines = [line for line in buffer.getvalue().splitlines() if line.strip()]
+        records = [json.loads(line) for line in lines]
+        self.assertTrue(all(record["event"] for record in records))
+        self.assertTrue(all(record["request_id"] == "request-fixed-001" for record in records))
+        events = {record["event"] for record in records}
+        self.assertIn("stage_complete", events)
+        self.assertIn("pipeline_complete", events)
+        self.assertIn("request_complete", events)
+        stages = {record["stage"] for record in records if record["event"] == "stage_complete"}
+        self.assertEqual(stages, {"planner", "firewall", "validator"})
+        self.assertTrue(
+            all(isinstance(record["duration_ms"], (int, float)) for record in records if record["event"] == "stage_complete")
+        )
+        final = next(record for record in records if record["event"] == "pipeline_complete")
+        for key in ("planner", "firewall", "validator", "total"):
+            self.assertIn(key, final["timings_ms"])
+        # Raw user text is never written to logs.
+        self.assertNotIn("Swap 100 USDC", buffer.getvalue())
+
+    def test_bounded_pool_rejects_when_busy_and_releases_slot(self):
+        adapter = BlockingAdapter()
+        app = WebApp(adapter=adapter, max_workers=1, request_deadline_sec=5.0)
+        outcome = {}
+        try:
+            worker = threading.Thread(
+                target=lambda: outcome.setdefault(
+                    "payload", app.run_bounded("Swap 100 USDC to BNB privately")
+                )
+            )
+            worker.start()
+            self.assertTrue(adapter.started.wait(timeout=2))
+            with self.assertRaises(WebBusyError):
+                app.run_bounded("Swap 100 USDC to BNB privately")
+            adapter.release.set()
+            worker.join(timeout=3)
+            self.assertFalse(worker.is_alive())
+            self.assertEqual(outcome["payload"]["final_status"], "submitted")
+            # Slot is free again after the worker finishes.
+            again = app.run_bounded("Swap 100 USDC to BNB privately")
+            self.assertEqual(again["final_status"], "submitted")
+        finally:
+            adapter.release.set()
+            app.close()
+
+    def test_request_deadline_fails_with_timeout_and_keeps_bound(self):
+        adapter = BlockingAdapter()
+        app = WebApp(adapter=adapter, max_workers=1, request_deadline_sec=0.08)
+        try:
+            started = time.monotonic()
+            with self.assertRaises(WebTimeoutError):
+                app.run_bounded("Swap 100 USDC to BNB privately")
+            elapsed = time.monotonic() - started
+            self.assertLess(elapsed, 1.5)
+            # The timed-out worker still occupies its slot until it finishes.
+            with self.assertRaises(WebBusyError):
+                app.run_bounded("Swap 100 USDC to BNB privately")
+            adapter.release.set()
+            self.assertTrue(adapter.finished.wait(timeout=2))
+            deadline = time.monotonic() + 2
+            while True:
+                try:
+                    payload = app.run_bounded("Swap 100 USDC to BNB privately")
+                    break
+                except WebBusyError:
+                    if time.monotonic() > deadline:
+                        raise
+                    time.sleep(0.01)
+            self.assertEqual(payload["final_status"], "submitted")
+        finally:
+            adapter.release.set()
+            app.close()
+
+    def test_readiness_reports_adapter_config_without_network(self):
+        default_app = WebApp(adapter=MockNearIntentsAdapter())
+        try:
+            ready = default_app.readiness()
+            self.assertTrue(ready["ready"])
+            self.assertEqual(ready["adapter"]["mode"], "mock")
+            self.assertEqual(ready["adapter"]["reasons"], [])
+            # auth_required is advertised in config (false by default on loopback).
+            self.assertFalse(default_app.config_payload()["limits"]["auth_required"])
+        finally:
+            default_app.close()
+
+        adapter = AgentApiAdapter(
+            api_key="", base_url="https://api.agentsonintents.com", agent_id=""
+        )
+        configured_app = WebApp(adapter=adapter)
+        try:
+            not_ready = configured_app.readiness()
+            self.assertFalse(not_ready["ready"])
+            self.assertEqual(not_ready["adapter"]["mode"], "agent_api_dry_run")
+            self.assertIn("api_key_missing", not_ready["adapter"]["reasons"])
+            self.assertIn("agent_id_missing", not_ready["adapter"]["reasons"])
+        finally:
+            configured_app.close()
+
+    def test_bind_security_requires_token_off_loopback(self):
+        self.assertTrue(is_loopback_host("127.0.0.1"))
+        self.assertTrue(is_loopback_host("localhost"))
+        self.assertFalse(is_loopback_host("0.0.0.0"))
+        self.assertEqual(validate_bind_security("127.0.0.1", ""), "")
+        self.assertEqual(validate_bind_security("0.0.0.0", "  token  "), "token")
+        with self.assertRaises(ValueError):
+            validate_bind_security("0.0.0.0", "")
+        with self.assertRaises(ValueError):
+            validate_bind_security("0.0.0.0", "   ")
+
+
+class WebSecurityAndFailureHttpTests(unittest.TestCase):
+    def setUp(self):
+        config.set_profile("balanced_defi")
+
+    def tearDown(self):
+        config.set_profile("balanced_defi")
+
+    def test_readiness_split_and_healthz_liveness(self):
+        app = WebApp(
+            adapter=AgentApiAdapter(
+                api_key="", base_url="https://api.agentsonintents.com", agent_id=""
+            )
+        )
+        server, thread, base = start_test_server(app)
+        try:
+            status, _, body = http_request(base, "/healthz")
+            self.assertEqual((status, json.loads(body)), (200, {"ok": True}))
+            status, _, body = http_request(base, "/livez")
+            self.assertEqual((status, json.loads(body)), (200, {"ok": True}))
+            status, _, body = http_request(base, "/readyz")
+            self.assertEqual(status, 503)
+            payload = json.loads(body)
+            self.assertFalse(payload["ready"])
+            self.assertIn("api_key_missing", payload["adapter"]["reasons"])
+        finally:
+            stop_test_server(server, thread, app)
+
+        mock_app = WebApp(adapter=MockNearIntentsAdapter())
+        server, thread, base = start_test_server(mock_app)
+        try:
+            status, _, body = http_request(base, "/readyz")
+            self.assertEqual((status, json.loads(body)["ready"]), (200, True))
+        finally:
+            stop_test_server(server, thread, mock_app)
+
+    def test_optional_bearer_auth_and_rate_limit(self):
+        app = WebApp(
+            adapter=MockNearIntentsAdapter(),
+            auth_token="test-bearer-token-1234567890",
+            rate_limit_per_minute=2,
+        )
+        server, thread, base = start_test_server(app)
+        try:
+            # Probes stay unauthenticated.
+            self.assertEqual(http_request(base, "/healthz")[0], 200)
+            self.assertEqual(http_request(base, "/readyz")[0], 200)
+
+            status, headers, _ = http_request(base, "/api/config")
+            self.assertEqual(status, 401)
+            self.assertIn("Bearer", headers.get("WWW-Authenticate", ""))
+
+            status, _, _ = http_request(
+                base, "/api/config", headers={"Authorization": "Bearer wrong-token"}
+            )
+            self.assertEqual(status, 401)
+
+            status, _, body = http_request(
+                base,
+                "/api/config",
+                headers={"Authorization": "Bearer test-bearer-token-1234567890"},
+            )
+            self.assertEqual(status, 200)
+            self.assertTrue(json.loads(body)["limits"]["auth_required"])
+
+            status, _, _ = http_request(
+                base,
+                "/api/run",
+                data={"input": "Swap 100 USDC to BNB privately"},
+            )
+            self.assertEqual(status, 401)
+
+            status, headers, body = http_request(
+                base,
+                "/api/run",
+                data={"input": "Swap 100 USDC to BNB privately"},
+                headers={"X-API-Token": "test-bearer-token-1234567890"},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body)["final_status"], "submitted")
+            self.assertTrue(headers.get("X-Request-Id"))
+
+            # Rate limit: one POST per minute allowed; next is 429 with Retry-After.
+            status, headers, _ = http_request(
+                base,
+                "/api/run",
+                data={"input": "Swap 100 USDC to BNB privately"},
+                headers={"Authorization": "Bearer test-bearer-token-1234567890"},
+            )
+            self.assertEqual(status, 429)
+            self.assertIn("Retry-After", headers)
+        finally:
+            stop_test_server(server, thread, app)
+
+    def test_busy_and_timeout_http_statuses(self):
+        adapter = BlockingAdapter()
+        app = WebApp(adapter=adapter, max_workers=1, request_deadline_sec=0.1)
+        server, thread, base = start_test_server(app)
+        try:
+            status, _, body = http_request(
+                base, "/api/run", data={"input": "Swap 100 USDC to BNB privately"}
+            )
+            self.assertEqual(status, 504)
+            self.assertIn("deadline", json.loads(body)["error"])
+            adapter.release.set()
+            self.assertTrue(adapter.finished.wait(timeout=2))
+
+            # Now block a request and hit the server concurrently -> 503.
+            app.request_deadline_sec = 5.0
+            adapter.started.clear()
+            adapter.release.clear()
+            adapter.finished.clear()
+            first = {}
+
+            def run_first():
+                first["response"] = http_request(
+                    base, "/api/run", data={"input": "Swap 100 USDC to BNB privately"}
+                )
+
+            worker = threading.Thread(target=run_first)
+            worker.start()
+            self.assertTrue(adapter.started.wait(timeout=2))
+            status, headers, body = http_request(
+                base, "/api/run", data={"input": "Swap 100 USDC to BNB privately"}
+            )
+            self.assertEqual(status, 503)
+            self.assertIn("Retry-After", headers)
+            self.assertIn("busy", json.loads(body)["error"])
+            adapter.release.set()
+            worker.join(timeout=3)
+            self.assertEqual(first["response"][0], 200)
+        finally:
+            adapter.release.set()
+            stop_test_server(server, thread, app)
+
+
 class WebHttpTests(unittest.TestCase):
     def setUp(self):
         config.set_profile("balanced_defi")
@@ -125,6 +482,7 @@ class WebHttpTests(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=2)
+        self.app.close()
         config.set_profile("balanced_defi")
 
     def request(self, path, *, data=None, content_type="application/json", method=None):
