@@ -115,9 +115,11 @@ Trust boundaries:
   privacy score exists in the dry response; it is not an independent audit of
   solver privacy.
 - **The Agent API is experimental mainnet-only beta.** Read-only preflight
-  (`network`/`whoami`/`tokens`) was verified live on 2026-12-27, but live
-  dry-quote verification still requires a configured `AGENT_ID`; live funded
-  execution/signing is deliberately out of scope for this MVP.
+  (`network`/`whoami`/`tokens`) was verified live on 2026-12-27; a live dry
+  quote request with a configured `AGENT_ID` reached the API on 2026-12-28 and
+  failed closed with `insufficient_balance` while the agent is unfunded. A
+  clean accepted quote awaits a 0.15 USDC deposit and a 0.1 USDC quote. Live
+  funded execution/signing is deliberately out of scope for this MVP.
 - **The web UI is local/single-process.** Global policy selection is serialized
   by an in-process lock; it is not a multi-tenant server. Do not bind it to a
   public interface without authentication, TLS and CSRF protection.

@@ -64,7 +64,7 @@ export const EnvSchema = z.object({
       .string()
       .default("nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near"),
   ),
-  AGENT_AMOUNT: z.preprocess(emptyToUndefined, z.string().default("1000000")),
+  AGENT_AMOUNT: z.preprocess(emptyToUndefined, z.string().default("100000")),
   AGENT_MIN_AMOUNT_OUT: optionalString,
 
   AGENT_ALLOW_WRITES: bool("false"),

@@ -78,7 +78,7 @@ Use it from the CLI:
 
 ```bash
 python3 run_demo.py --agent-api-status              # whoami/network/tokens preflight
-python3 run_demo.py --agent-api "Swap 100 USDC to BNB privately"
+python3 run_demo.py --agent-api "Swap 0.1 USDC to BNB privately"
 python3 web.py --agent-api                          # local web UI, dry quotes
 ```
 
@@ -122,9 +122,13 @@ non-empty destination list, malformed budgets or negative timelocks (see
   key — `network: mainnet`, `network_status: operational`, public `/v1/tokens`
   returned 266 assets, and `/v1/whoami` authenticated. No secret values were
   printed or persisted.
-- **Not verified end-to-end:** a live dry swap quote could not be executed
-  because `AGENT_ID` is empty in the local environment. Boundary evals cover
-  the dry-quote response contract with an in-process fake transport, not
+- **Live dry-quote request verified fail-closed (2026-12-28):** with a real
+  `AGENT_ID`, `POST /v1/agents/{agent_id}/swap` (`confidential: true`,
+  `dry: true`) reached the API for 0.1 and 0.15 USDC; the unfunded agent
+  returned only the `insufficient_balance` policy warning and the adapter
+  refused to submit anything. A clean accepted quote awaits funding the
+  agent's 0.15 USDC minimum deposit and quoting 0.1 USDC. Boundary evals cover
+  the clean dry-quote response contract with an in-process fake transport, not
   network.
 - On some macOS Python installs, HTTPS fails with
   `CERTIFICATE_VERIFY_FAILED` unless `SSL_CERT_FILE=/etc/ssl/cert.pem` (or an

@@ -32,7 +32,7 @@ The TypeScript repo is deliberately split into three testable layers:
 | Day 3 dashboard/UI | **Done** — local read-only dashboard over traces, evals and live inspect (`pnpm d3:dashboard`). |
 | Partner API key + owner key preflight | **Verified live** — `pnpm d1:check` passed against the real API (`whoami`, 266 tokens / 46 BSC, policy + owner key format). Partner API key and a generated dedicated owner key are in local `.env`. |
 | Live owner activation + `create agent` | **Done live (2026-12-28)** — owner `ec6b7ba4…8953b` ACTIVE (0.12 NEAR); agent `fbc3d50b…ed518` created, status ACTIVE (state in gitignored `state/agent.json`). |
-| Live grant / deposit / funded quote | **Pending** — grant not issued and deposit not funded; default walkthrough deposit is now **0.15 USDC on Base** (API `min_amount`), configurable via `AGENT_DEPOSIT_AMOUNT`. The Python MVP's live dry quote reached the API and failed closed with `insufficient_balance`. |
+| Live grant / deposit / funded quote | **Pending** — grant not issued and deposit not funded; default walkthrough deposit is **0.15 USDC on Base** (API `min_amount`) and default walkthrough swap is **0.1 USDC** (`AGENT_AMOUNT`). The Python MVP's live dry quote reached the API and failed closed with `insufficient_balance`. |
 | Live BSC swap + withdraw | **Not yet executed** — BSC assets are listed by the API; the first guarded swap (`d1:swap`, USDC(Base) → USDT(BSC)) is the live verification step. |
 
 Secrets are never committed: `.env`, `state/` (grant token, guard ledger, traces, generated intents) are gitignored. `.env.example` is the template.
@@ -250,7 +250,7 @@ These steps spend real (tiny) mainnet funds and require secrets the repo does no
 
 1. **Partner API key** from <https://partners.near-intents.org/> (shown once; valid up to 365 days).
 2. A **dedicated NEAR owner account** with a live **FullAccess keypair** (`ed25519:...`). This account signs owner intents (creating the agent, issuing grants); it does not hold the agent's funds. Use a fresh throwaway account, not your main wallet. The NEP-366 delegate action is gasless (API sponsors gas). See [Create the owner key](#create-the-owner-key) below.
-3. **~0.15 USDC on Base** (the API's current `min_amount`; default `AGENT_DEPOSIT_AMOUNT`) to fund the agent's confidential balance (an EVM wallet or exchange withdrawal to the one-time deposit address). A 0.15 USDC balance only covers smaller quotes/swaps — fund ≥1 USDC if you want the default 1 USDC walkthrough swap to pass.
+3. **~0.15 USDC on Base** (the API's current `min_amount`; default `AGENT_DEPOSIT_AMOUNT`) to fund the agent's confidential balance (an EVM wallet or exchange withdrawal to the one-time deposit address). The default walkthrough swap is **0.1 USDC** (`AGENT_AMOUNT=100000`), so the 0.15 USDC deposit covers it with a small buffer.
 4. Optional: a **BSC withdrawal address** if you want to enable BSC withdrawals later; leave it empty to keep withdrawals disabled (the policy destination list is empty).
 
 ```bash
@@ -318,7 +318,7 @@ Wait for `SUCCESS` before moving on. The deposit address is persisted so re-runn
 pnpm d1:quote
 ```
 
-Quotes 1 USDC(Base) → USDT(BSC). `warnings` must be `[]`; any warning means the live swap would be refused by the API policy for that reason. This is also the read-only way to verify BSC routing before sending the live swap.
+Quotes 0.1 USDC(Base) → USDT(BSC). `warnings` must be `[]`; any warning means the live swap would be refused by the API policy for that reason. This is also the read-only way to verify BSC routing before sending the live swap.
 
 ### 6. First guarded live swap (USDC Base → USDT BSC)
 
@@ -345,7 +345,7 @@ pnpm d1:inspect                         # agent, policy revision + usage, balanc
 pnpm d1:status <correlation_id> --wait  # any deposit/swap/grant intent
 ```
 
-The USDC(Base) balance should drop by 1 USDC and the USDT(BSC) balance should increase. Save evidence under [`docs/evidence/`](docs/evidence/README.md).
+The USDC(Base) balance should drop by 0.1 USDC and the USDT(BSC) balance should increase. Save evidence under [`docs/evidence/`](docs/evidence/README.md).
 
 ### 8. Later: BSC withdrawal (only after explicit allowlisting)
 

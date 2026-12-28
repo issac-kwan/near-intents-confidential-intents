@@ -41,7 +41,7 @@ python3 run_demo.py "Swap 100 USDC to BNB privately"
 python3 run_demo.py --json '{"from_token":"USDC","to_token":"BNB","amount":"100"}'
 python3 run_demo.py --policy strict_paranoid --export-audit md --yes
 python3 run_demo.py --agent-api-status              # read-only Agent API preflight
-python3 run_demo.py --agent-api "Swap 100 USDC to BNB privately"  # dry quotes only
+python3 run_demo.py --agent-api "Swap 0.1 USDC to BNB privately"  # dry quotes only
 ```
 
 Every CLI run prints an explicit mode label:
@@ -188,15 +188,17 @@ NEAR Intents Agent API when `NEAR_INTENTS_AGENT_API_KEY` and `AGENT_ID` are set:
   deterministic offline mock data (`source: "mock"`) — there is no live oracle.
 - Token asset IDs/decimals are pinned from a live public `/v1/tokens` snapshot
   (2026-12-27, 266 assets). Live read-only preflight (`network`, `whoami`,
-  `tokens`) was verified on 2026-12-27; live dry-quote verification still
-  requires a valid `AGENT_ID` (boundary evals use an in-process fake transport,
-  zero network). On macOS Python installs that raise
+  `tokens`) was verified on 2026-12-27. A live dry-quote request with a
+  configured `AGENT_ID` reached the real API on 2026-12-28 and failed closed
+  with the `insufficient_balance` policy warning while the confidential balance
+  is unfunded; a clean accepted quote awaits funding (boundary evals use an
+  in-process fake transport, zero network). On macOS Python installs that raise
   `CERTIFICATE_VERIFY_FAILED`, set `SSL_CERT_FILE=/etc/ssl/cert.pem`; the
   adapter never disables certificate verification.
 
 ```bash
 python3 run_demo.py --agent-api-status              # whoami / network / tokens smoke check
-python3 run_demo.py --agent-api "Swap 100 USDC to BNB privately"
+python3 run_demo.py --agent-api "Swap 0.1 USDC to BNB privately"
 python3 web.py --agent-api
 ```
 
