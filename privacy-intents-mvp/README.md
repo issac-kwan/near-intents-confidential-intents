@@ -103,6 +103,19 @@ python3 web.py --host 0.0.0.0 --auth-token "$MVP_WEB_AUTH_TOKEN"   # off-loopbac
   unauthenticated for probes. It remains a local demo app — put TLS/reverse
   proxy and CSRF protection in front before exposing it anywhere shared.
 
+### Next.js console (`web-ui/`)
+
+For a richer presentation layer, `web-ui/` contains a standalone Next.js (App Router) +
+TypeScript + Tailwind console that proxies to `web.py` server-side (same-origin only, no
+CORS, token never sent to the browser). See [`web-ui/README.md`](web-ui/README.md).
+
+```bash
+# Terminal 1
+cd privacy-intents-mvp && python3 web.py
+# Terminal 2
+cd privacy-intents-mvp/web-ui && npm install && npm run dev   # http://localhost:3000
+```
+
 ## Architecture
 
 ```
