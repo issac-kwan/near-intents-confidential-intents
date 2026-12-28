@@ -14,7 +14,7 @@ Collect after funding the owner account and agent (see the README runbook):
 - [ ] `pnpm d1:owner-status` showing `On-chain: ACTIVE`.
 - [ ] `01-create-agent` output: `agent_id`, `correlation_id`, agent status/revision (no private keys or signed payloads).
 - [ ] `02-issue-grant` output: `grant_id`, label, `expires_at` — **do not save the grant token**.
-- [ ] `03-fund` output: `deposit_address`, `memo`, `min_amount`, `expires_at`, deposit `correlation_id`; Base transaction hash for the 10 USDC transfer.
+- [ ] `03-fund` output: `deposit_address`, `memo`, `min_amount`, `expires_at`, deposit `correlation_id`; Base transaction hash for the deposit transfer (default 0.15 USDC).
 - [ ] `07-status <deposit_id>` final `SUCCESS` status.
 - [ ] `04-quote` output: dry quote USDC(Base) → USDT(BSC) and `warnings: []`.
 - [ ] `05-swap` output: `SUCCESS`, `correlation_id`, `trace_file`; Base/BSC explorer links if provided.

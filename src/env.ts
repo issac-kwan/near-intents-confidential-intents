@@ -50,7 +50,7 @@ export const EnvSchema = z.object({
       .string()
       .default("nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near"),
   ),
-  AGENT_DEPOSIT_AMOUNT: z.preprocess(emptyToUndefined, z.string().default("10000000")),
+  AGENT_DEPOSIT_AMOUNT: z.preprocess(emptyToUndefined, z.string().default("150000")),
 
   AGENT_ORIGIN_ASSET: z.preprocess(
     emptyToUndefined,

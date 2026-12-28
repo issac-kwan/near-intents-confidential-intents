@@ -5,7 +5,7 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 > **Two deliverables in this repo — which should I run?**
 >
 > - **Python MVP (primary evaluated demo / hackathon showcase):** [`privacy-intents-mvp/`](privacy-intents-mvp/README.md) — self-contained, stdlib-only 3-agent pipeline with a minimal web UI, 84-case adversarial eval suite, per-category Firewall metrics, baseline gate, outbound privacy boundary, optional **read-only** real Agent API dry quotes, and a threat model. Runs with zero keys, zero network, and is **dry-run only** (no live execution or wallet signing). Start with `cd privacy-intents-mvp && python3 web.py` or `python3 run_demo.py`.
-> - **TypeScript Day 1–3 prototype (below):** the original live-onboarding/guard/dashboard code that uses the official SDK + owner signing. Its offline tests, evals and dashboard pass; live Day 1 steps remain blocked on owner-account funding and a Base USDC balance, so live writes have not been executed. It is kept as the production-path prototype, not required to run the Python MVP.
+> - **TypeScript Day 1–3 prototype (below):** the original live-onboarding/guard/dashboard code that uses the official SDK + owner signing. Its offline tests, evals and dashboard pass; live owner-account activation + `d1:create-agent` completed on 2026-12-28, while the funded deposit/quote and live swap have not been executed. It is kept as the production-path prototype, not required to run the Python MVP.
 >
 > Both parts clearly label mock/simulated components; never commit `.env`, keys or grant tokens.
 
@@ -20,7 +20,7 @@ The TypeScript repo is deliberately split into three testable layers:
 
 ---
 
-## Status (2026-12-25)
+## Status (2026-12-28)
 
 | Item | Status |
 | --- | --- |
@@ -31,7 +31,8 @@ The TypeScript repo is deliberately split into three testable layers:
 | Eval suite (10 scenarios) | **Done offline** — **10/10 scenarios, 58/58 grader checks, 30/30 invariants**. See [`EVAL_REPORT.md`](EVAL_REPORT.md). |
 | Day 3 dashboard/UI | **Done** — local read-only dashboard over traces, evals and live inspect (`pnpm d3:dashboard`). |
 | Partner API key + owner key preflight | **Verified live** — `pnpm d1:check` passed against the real API (`whoami`, 266 tokens / 46 BSC, policy + owner key format). Partner API key and a generated dedicated owner key are in local `.env`. |
-| Live `create agent` / grant / deposit | **Blocked on funding** — the generated implicit owner account needs ~0.01 NEAR to activate (`pnpm d1:owner-status`), then `d1:create-agent`, `d1:issue-grant`, and ~10 USDC on Base for `d1:fund`. |
+| Live owner activation + `create agent` | **Done live (2026-12-28)** — owner `ec6b7ba4…8953b` ACTIVE (0.12 NEAR); agent `fbc3d50b…ed518` created, status ACTIVE (state in gitignored `state/agent.json`). |
+| Live grant / deposit / funded quote | **Pending** — grant not issued and deposit not funded; default walkthrough deposit is now **0.15 USDC on Base** (API `min_amount`), configurable via `AGENT_DEPOSIT_AMOUNT`. The Python MVP's live dry quote reached the API and failed closed with `insufficient_balance`. |
 | Live BSC swap + withdraw | **Not yet executed** — BSC assets are listed by the API; the first guarded swap (`d1:swap`, USDC(Base) → USDT(BSC)) is the live verification step. |
 
 Secrets are never committed: `.env`, `state/` (grant token, guard ledger, traces, generated intents) are gitignored. `.env.example` is the template.
@@ -51,7 +52,7 @@ pnpm d2:demo       # scripted agent session through the guard + trajectory (mock
 pnpm d3:dashboard  # local read-only dashboard at http://127.0.0.1:4173
 ```
 
-`pnpm d2:demo` starts the local mock Agent API, funds the agent with 10 USDC, then runs:
+`pnpm d2:demo` starts the local mock Agent API, funds the mock agent with 10 mock USDC, then runs:
 
 1. `get_policy`, `get_balances`
 2. dry `quote_swap` (no funds move)
@@ -249,7 +250,7 @@ These steps spend real (tiny) mainnet funds and require secrets the repo does no
 
 1. **Partner API key** from <https://partners.near-intents.org/> (shown once; valid up to 365 days).
 2. A **dedicated NEAR owner account** with a live **FullAccess keypair** (`ed25519:...`). This account signs owner intents (creating the agent, issuing grants); it does not hold the agent's funds. Use a fresh throwaway account, not your main wallet. The NEP-366 delegate action is gasless (API sponsors gas). See [Create the owner key](#create-the-owner-key) below.
-3. **~10 USDC on Base** to fund the agent's confidential balance (an EVM wallet or exchange withdrawal to the one-time deposit address).
+3. **~0.15 USDC on Base** (the API's current `min_amount`; default `AGENT_DEPOSIT_AMOUNT`) to fund the agent's confidential balance (an EVM wallet or exchange withdrawal to the one-time deposit address). A 0.15 USDC balance only covers smaller quotes/swaps — fund ≥1 USDC if you want the default 1 USDC walkthrough swap to pass.
 4. Optional: a **BSC withdrawal address** if you want to enable BSC withdrawals later; leave it empty to keep withdrawals disabled (the policy destination list is empty).
 
 ```bash
@@ -303,7 +304,7 @@ Creates a fresh `ngt_…` token locally and sends only its SHA-256 commitment to
 AGENT_ALLOW_WRITES=true pnpm d1:fund
 ```
 
-Returns a one-time deposit address (and memo if present) valid until `expires_at`. **Send exactly `AGENT_DEPOSIT_AMOUNT` (default 10 USDC on Base) to that address** and follow the deposit:
+Returns a one-time deposit address (and memo if present) valid until `expires_at`. **Send exactly `AGENT_DEPOSIT_AMOUNT` (default 0.15 USDC on Base; the API reports its current minimum in `min_amount`) to that address** and follow the deposit:
 
 ```bash
 pnpm d1:status <deposit_correlation_id> --wait

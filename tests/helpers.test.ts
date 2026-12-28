@@ -50,6 +50,7 @@ describe("environment validation (fail closed)", () => {
     expect(env.AGENT_ALLOW_WRITES).toBe(false);
     expect(env.AGENT_EXECUTE).toBe(false);
     expect(env.AGENT_AMOUNT).toBe("1000000");
+    expect(env.AGENT_DEPOSIT_AMOUNT).toBe("150000");
     expect(env.AGENT_STATE_DIR).toBe("state");
     expect(() => requireWrites(env, "create an agent")).toThrow(/AGENT_ALLOW_WRITES=true/);
     expect(() => requireExecute(env, "swap")).toThrow(/AGENT_EXECUTE=true/);
