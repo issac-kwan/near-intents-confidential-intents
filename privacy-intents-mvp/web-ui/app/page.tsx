@@ -160,11 +160,11 @@ export default function HomePage() {
             className="focus-ring group flex min-w-0 items-center gap-2.5 rounded-lg"
             aria-label="Confidential Intents Guard home"
           >
-            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cyan-400/25 bg-[linear-gradient(145deg,rgba(34,211,238,0.18),rgba(9,13,21,0.9)_55%,rgba(139,92,246,0.2))] shadow-[0_0_28px_rgba(34,211,238,0.14)]">
+            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cyan-400/25 bg-gradient-to-br from-cyan-500/20 via-violet-500/10 to-transparent shadow-[0_0_28px_rgba(34,211,238,0.14)]">
               <ShieldCheck className="h-[18px] w-[18px] text-cyan-300" aria-hidden="true" />
               <span
                 aria-hidden="true"
-                className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-[#05070c] bg-emerald-400"
+                className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-surface-0 bg-emerald-400"
               />
             </span>
             <span className="min-w-0">
@@ -180,19 +180,19 @@ export default function HomePage() {
           <nav className="ml-auto hidden items-center gap-1 md:flex" aria-label="Page sections">
             <a
               href="#demo"
-              className="focus-ring rounded-md px-3 py-1.5 text-[12px] text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-zinc-100"
+              className="focus-ring rounded-md px-3 py-1.5 text-[12px] text-zinc-400 transition-colors hover:bg-surface-2 hover:text-zinc-100"
             >
               Before / After
             </a>
             <a
               href="#integrate"
-              className="focus-ring rounded-md px-3 py-1.5 text-[12px] text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-zinc-100"
+              className="focus-ring rounded-md px-3 py-1.5 text-[12px] text-zinc-400 transition-colors hover:bg-surface-2 hover:text-zinc-100"
             >
               Integrate
             </a>
             <a
               href="#install"
-              className="focus-ring rounded-md px-3 py-1.5 text-[12px] text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-zinc-100"
+              className="focus-ring rounded-md px-3 py-1.5 text-[12px] text-zinc-400 transition-colors hover:bg-surface-2 hover:text-zinc-100"
             >
               Extension
             </a>
@@ -200,7 +200,7 @@ export default function HomePage() {
 
           <Link
             href="/console"
-            className="focus-ring ml-auto inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/25 bg-cyan-500/[0.08] px-3 py-1.5 font-mono text-[10px] font-medium tracking-[0.06em] text-cyan-200 uppercase transition-colors hover:border-cyan-300/45 hover:text-cyan-100 md:ml-0"
+            className="focus-ring ml-auto inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/25 bg-cyan-500/10 px-3 py-1.5 font-mono text-[10px] font-medium tracking-[0.06em] text-cyan-200 uppercase transition-colors hover:border-cyan-300/45 hover:text-cyan-100 md:ml-0"
           >
             Console
             <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -218,7 +218,7 @@ export default function HomePage() {
           <div className="mx-auto grid w-full max-w-[1180px] items-center gap-10 px-4 pt-14 pb-16 sm:px-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-12 lg:px-8 lg:pt-20 lg:pb-24">
             <div className="animate-fade-up">
               <div className="inline-flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/25 bg-cyan-500/[0.07] px-2.5 py-1 font-mono text-[9.5px] tracking-[0.1em] text-cyan-200 uppercase">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/25 bg-cyan-500/10 px-2.5 py-1 font-mono text-[9.5px] tracking-[0.1em] text-cyan-200 uppercase">
                   <Sparkles className="h-3 w-3" aria-hidden="true" />
                   AI Wallet Sidecar Plugin
                 </span>
@@ -241,7 +241,7 @@ export default function HomePage() {
               <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
                 <Link
                   href="/console"
-                  className="focus-ring group inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-300/40 bg-[linear-gradient(120deg,rgba(34,211,238,0.24),rgba(139,92,246,0.24))] px-5 py-3 text-sm font-semibold text-cyan-50 shadow-[0_0_42px_-12px_rgba(34,211,238,0.55)] transition-all hover:border-cyan-200/60 hover:brightness-110"
+                  className="focus-ring group inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-300/40 bg-gradient-to-r from-cyan-500/20 to-violet-500/20 px-5 py-3 text-sm font-semibold text-cyan-50 shadow-[0_0_42px_-12px_rgba(34,211,238,0.55)] transition-all hover:border-cyan-200/60 hover:brightness-110"
                 >
                   Launch Live Console
                   <ArrowRight
@@ -284,14 +284,14 @@ export default function HomePage() {
                       Live pipeline preview
                     </span>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/25 bg-emerald-500/[0.1] px-2 py-1 font-mono text-[9px] font-semibold tracking-[0.08em] text-emerald-300 uppercase">
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/25 bg-emerald-500/10 px-2 py-1 font-mono text-[9px] font-semibold tracking-[0.08em] text-emerald-300 uppercase">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
                     3 agents
                   </span>
                 </div>
 
                 <div className="terminal-grid p-4 sm:p-5">
-                  <div className="rounded-xl border border-white/[0.07] bg-[#04070d]/85 p-4 font-mono text-[11px] leading-relaxed">
+                  <div className="rounded-xl border border-white/[0.07] bg-surface-3/80 p-4 font-mono text-[11px] leading-relaxed">
                     <p className="text-zinc-500">
                       <span className="text-cyan-300">POST</span> /api/run
                     </p>
@@ -337,13 +337,13 @@ export default function HomePage() {
                     <div className="my-4 h-px bg-white/[0.06]" />
 
                     <div className="flex flex-wrap items-center gap-1.5 text-[9.5px]">
-                      <span className="rounded border border-emerald-400/20 bg-emerald-500/[0.07] px-1.5 py-0.5 text-emerald-300">
+                      <span className="rounded border border-emerald-400/20 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300">
                         PII stripped
                       </span>
-                      <span className="rounded border border-cyan-400/20 bg-cyan-500/[0.07] px-1.5 py-0.5 text-cyan-200">
+                      <span className="rounded border border-cyan-400/20 bg-cyan-500/10 px-1.5 py-0.5 text-cyan-200">
                         confidential: true
                       </span>
-                      <span className="rounded border border-violet-400/20 bg-violet-500/[0.07] px-1.5 py-0.5 text-violet-200">
+                      <span className="rounded border border-violet-400/20 bg-violet-500/10 px-1.5 py-0.5 text-violet-200">
                         DRY_RUN_ONLY
                       </span>
                     </div>
@@ -357,7 +357,7 @@ export default function HomePage() {
                     ].map((item) => (
                       <div
                         key={item.label}
-                        className="rounded-lg border border-white/[0.07] bg-white/[0.018] px-2.5 py-2"
+                        className="rounded-lg border border-white/[0.07] bg-surface-2/60 px-2.5 py-2"
                       >
                         <p className="font-mono text-[8.5px] tracking-[0.1em] text-zinc-600 uppercase">
                           {item.label}
@@ -393,7 +393,7 @@ export default function HomePage() {
               <div
                 role="group"
                 aria-label="Compare before and after"
-                className="inline-flex w-fit items-center gap-0.5 self-start rounded-lg border border-white/[0.09] bg-black/30 p-0.5 md:self-auto"
+                className="inline-flex w-fit items-center gap-0.5 self-start rounded-lg border border-white/[0.09] bg-surface-2/50 p-0.5 md:self-auto"
               >
                 <button
                   type="button"
@@ -402,7 +402,7 @@ export default function HomePage() {
                   className={cx(
                     "focus-ring inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-mono text-[10px] tracking-wide uppercase transition-colors",
                     demoSide === "before"
-                      ? "bg-rose-500/[0.14] text-rose-200"
+                      ? "bg-rose-500/15 text-rose-200"
                       : "text-zinc-500 hover:text-zinc-200",
                   )}
                 >
@@ -416,7 +416,7 @@ export default function HomePage() {
                   className={cx(
                     "focus-ring inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-mono text-[10px] tracking-wide uppercase transition-colors",
                     demoSide === "after"
-                      ? "bg-emerald-500/[0.14] text-emerald-200"
+                      ? "bg-emerald-500/15 text-emerald-200"
                       : "text-zinc-500 hover:text-zinc-200",
                   )}
                 >
@@ -436,8 +436,8 @@ export default function HomePage() {
                     "relative flex-col overflow-hidden rounded-xl border p-4 transition-all sm:p-5",
                     demoSide === "before" ? "flex" : "hidden lg:flex",
                     demoSide === "before"
-                      ? "border-rose-400/35 bg-rose-500/[0.045] shadow-[0_0_48px_-24px_rgba(244,63,94,0.55)]"
-                      : "border-white/[0.08] bg-white/[0.015] lg:opacity-75",
+                      ? "border-rose-400/35 bg-rose-500/10 shadow-[0_0_48px_-24px_rgba(244,63,94,0.55)]"
+                      : "border-white/[0.08] bg-surface-2/60 lg:opacity-75",
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -445,7 +445,7 @@ export default function HomePage() {
                       <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
                       Unsafe raw prompt
                     </span>
-                    <span className="rounded-md border border-rose-400/30 bg-rose-500/[0.1] px-2 py-0.5 font-mono text-[9px] font-semibold tracking-[0.08em] text-rose-200 uppercase">
+                    <span className="rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-0.5 font-mono text-[9px] font-semibold tracking-[0.08em] text-rose-200 uppercase">
                       Before
                     </span>
                   </div>
@@ -453,7 +453,7 @@ export default function HomePage() {
                   <p className="mt-4 font-mono text-[9px] tracking-[0.12em] text-zinc-600 uppercase">
                     Untrusted free text
                   </p>
-                  <div className="mt-2 rounded-lg border border-rose-400/15 bg-[#08070b]/80 p-3.5">
+                  <div className="mt-2 rounded-lg border border-rose-400/15 bg-surface-3/80 p-3.5">
                     <p className="font-mono text-[12px] leading-relaxed break-words text-rose-100/90">
                       {RAW_PROMPT}
                     </p>
@@ -467,7 +467,7 @@ export default function HomePage() {
                     ].map((row) => (
                       <div
                         key={row.label}
-                        className="flex items-baseline gap-2 rounded-lg border border-white/[0.06] bg-black/20 px-3 py-2"
+                        className="flex items-baseline gap-2 rounded-lg border border-white/[0.06] bg-surface-3/60 px-3 py-2"
                       >
                         <span className="w-14 shrink-0 font-mono text-[9px] tracking-[0.08em] text-rose-300/80 uppercase">
                           {row.label}
@@ -485,7 +485,7 @@ export default function HomePage() {
 
                 {/* Connector */}
                 <div className="hidden items-center justify-center lg:flex" aria-hidden="true">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full border border-cyan-400/25 bg-[linear-gradient(145deg,rgba(34,211,238,0.16),rgba(139,92,246,0.14))] text-cyan-200 shadow-[0_0_28px_rgba(34,211,238,0.18)]">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full border border-cyan-400/25 bg-gradient-to-br from-cyan-500/20 to-violet-500/20 text-cyan-200 shadow-[0_0_28px_rgba(34,211,238,0.18)]">
                     <ArrowRight className="h-4 w-4" />
                   </div>
                 </div>
@@ -497,8 +497,8 @@ export default function HomePage() {
                     "relative flex-col overflow-hidden rounded-xl border p-4 transition-all sm:p-5",
                     demoSide === "after" ? "flex" : "hidden lg:flex",
                     demoSide === "after"
-                      ? "border-emerald-400/35 bg-emerald-500/[0.045] shadow-[0_0_48px_-24px_rgba(16,185,129,0.6)]"
-                      : "border-white/[0.08] bg-white/[0.015] lg:opacity-75",
+                      ? "border-emerald-400/35 bg-emerald-500/10 shadow-[0_0_48px_-24px_rgba(16,185,129,0.6)]"
+                      : "border-white/[0.08] bg-surface-2/60 lg:opacity-75",
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -506,7 +506,7 @@ export default function HomePage() {
                       <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                       Guard-sanitized outbound
                     </span>
-                    <span className="rounded-md border border-emerald-400/30 bg-emerald-500/[0.1] px-2 py-0.5 font-mono text-[9px] font-semibold tracking-[0.08em] text-emerald-200 uppercase">
+                    <span className="rounded-md border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] font-semibold tracking-[0.08em] text-emerald-200 uppercase">
                       After
                     </span>
                   </div>
@@ -514,14 +514,14 @@ export default function HomePage() {
                   <p className="mt-4 font-mono text-[9px] tracking-[0.12em] text-zinc-600 uppercase">
                     Reviewed outbound request
                   </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-400/20 bg-[linear-gradient(120deg,rgba(16,185,129,0.09),rgba(34,211,238,0.06))] px-3.5 py-3">
+                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-400/20 bg-gradient-to-r from-emerald-500/10 to-cyan-500/10 px-3.5 py-3">
                     <span className="mono-num font-mono text-[15px] font-semibold tracking-tight text-emerald-100">
                       {SAFE_ROUTE}
                     </span>
                   </div>
 
                   <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-black/20 px-3 py-2">
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-surface-3/60 px-3 py-2">
                       <span className="font-mono text-[9px] tracking-[0.08em] text-zinc-500 uppercase">
                         notes:
                       </span>
@@ -530,23 +530,23 @@ export default function HomePage() {
                         stripped
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-black/20 px-3 py-2">
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-surface-3/60 px-3 py-2">
                       <span className="font-mono text-[9px] tracking-[0.08em] text-zinc-500 uppercase">
                         PII:
                       </span>
                       <span className="font-mono text-[10px] text-amber-200">redacted</span>
                     </div>
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-black/20 px-3 py-2 sm:col-span-2">
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-surface-3/60 px-3 py-2 sm:col-span-2">
                       <span className="font-mono text-[9px] tracking-[0.08em] text-zinc-500 uppercase">
                         confidential:
                       </span>
-                      <span className="rounded border border-cyan-400/25 bg-cyan-500/[0.08] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-200">
+                      <span className="rounded border border-cyan-400/25 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-200">
                         true
                       </span>
                     </div>
                   </div>
 
-                  <div className="mt-4 overflow-hidden rounded-lg border border-white/[0.07] bg-[#04070d]/85">
+                  <div className="mt-4 overflow-hidden rounded-lg border border-white/[0.07] bg-surface-3/80">
                     <div className="flex items-center justify-between border-b border-white/[0.05] px-3 py-1.5">
                       <span className="font-mono text-[8.5px] tracking-[0.1em] text-zinc-600 uppercase">
                         sanitized outbound shape
@@ -566,7 +566,7 @@ export default function HomePage() {
                 </article>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] bg-black/20 px-4 py-3 sm:px-6">
+              <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] bg-surface-2/50 px-4 py-3 sm:px-6">
                 <span className="font-mono text-[9px] tracking-[0.12em] text-zinc-600 uppercase">
                   Guard diff
                 </span>
@@ -578,7 +578,7 @@ export default function HomePage() {
                 ].map((item) => (
                   <span
                     key={item}
-                    className="rounded-md border border-white/[0.08] bg-white/[0.025] px-2 py-1 font-mono text-[9.5px] text-zinc-300"
+                    className="rounded-md border border-white/[0.08] bg-surface-2/60 px-2 py-1 font-mono text-[9.5px] text-zinc-300"
                   >
                     {item}
                   </span>
@@ -600,7 +600,7 @@ export default function HomePage() {
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-zinc-400">
                 Any AI wallet, DeFi copilot or treasury bot can POST prompts or JSON intents to{" "}
-                <code className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[12px] text-cyan-200">
+                <code className="rounded border border-white/10 bg-surface-2/60 px-1.5 py-0.5 font-mono text-[12px] text-cyan-200">
                   POST /api/run
                 </code>
                 . The host keeps custody of keys and signing; the Guard returns the reviewed intent
@@ -615,7 +615,7 @@ export default function HomePage() {
                   <div
                     role="tablist"
                     aria-label="Integration snippet language"
-                    className="flex items-center gap-0.5 rounded-lg border border-white/[0.08] bg-black/30 p-0.5"
+                    className="flex items-center gap-0.5 rounded-lg border border-white/[0.08] bg-surface-2/50 p-0.5"
                   >
                     {CODE_TABS.map((tab) => {
                       const Icon = tab.icon;
@@ -633,8 +633,8 @@ export default function HomePage() {
                           className={cx(
                             "focus-ring inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-mono text-[10px] font-medium transition-colors",
                             active
-                              ? "bg-cyan-500/[0.13] text-cyan-100 shadow-[0_0_18px_rgba(34,211,238,0.08)]"
-                              : "text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-200",
+                              ? "bg-cyan-500/15 text-cyan-100 shadow-[0_0_18px_rgba(34,211,238,0.08)]"
+                              : "text-zinc-500 hover:bg-surface-2 hover:text-zinc-200",
                           )}
                         >
                           <Icon className="h-3 w-3" aria-hidden="true" />
@@ -650,8 +650,8 @@ export default function HomePage() {
                     className={cx(
                       "focus-ring inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 font-mono text-[10px] transition-colors",
                       copiedCode
-                        ? "border-emerald-400/35 bg-emerald-500/[0.1] text-emerald-200"
-                        : "border-white/[0.1] bg-white/[0.03] text-zinc-400 hover:border-cyan-400/30 hover:text-cyan-200",
+                        ? "border-emerald-400/35 bg-emerald-500/10 text-emerald-200"
+                        : "border-white/[0.1] bg-surface-2/60 text-zinc-400 hover:border-cyan-400/30 hover:text-cyan-200",
                     )}
                   >
                     {copiedCode ? (
@@ -663,8 +663,8 @@ export default function HomePage() {
                   </button>
                 </div>
 
-                <div className="flex items-center gap-2 border-b border-white/[0.05] bg-black/20 px-4 py-2 font-mono text-[10px] text-zinc-500">
-                  <span className="rounded border border-cyan-400/25 bg-cyan-500/[0.08] px-1.5 py-0.5 text-[9px] font-semibold text-cyan-200">
+                <div className="flex items-center gap-2 border-b border-white/[0.05] bg-surface-2/50 px-4 py-2 font-mono text-[10px] text-zinc-500">
+                  <span className="rounded border border-cyan-400/25 bg-cyan-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-200">
                     POST
                   </span>
                   <span className="truncate text-zinc-300">http://127.0.0.1:8765/api/run</span>
@@ -681,19 +681,19 @@ export default function HomePage() {
                     icon: KeyRound,
                     title: "Host keeps custody",
                     body: "No keys, no wallet connection and no live swaps. The Guard never signs or broadcasts anything.",
-                    tone: "text-cyan-300 border-cyan-400/20 bg-cyan-500/[0.07]",
+                    tone: "text-cyan-300 border-cyan-400/20 bg-cyan-500/10",
                   },
                   {
                     icon: ShieldAlert,
                     title: "Fail-closed policy",
                     body: "Prompt injection, PII notes, over-precise amounts and slippage abuse become explicit BLOCK or WARN decisions.",
-                    tone: "text-rose-300 border-rose-400/20 bg-rose-500/[0.07]",
+                    tone: "text-rose-300 border-rose-400/20 bg-rose-500/10",
                   },
                   {
                     icon: LockKeyhole,
                     title: "Audit-ready by default",
                     body: "Responses, traces and audit bundles are redacted before leaving Python; receipts always say DRY_RUN_ONLY.",
-                    tone: "text-emerald-300 border-emerald-400/20 bg-emerald-500/[0.07]",
+                    tone: "text-emerald-300 border-emerald-400/20 bg-emerald-500/10",
                   },
                 ].map((item) => {
                   const Icon = item.icon;
@@ -742,7 +742,7 @@ export default function HomePage() {
               <a
                 href="/downloads/confidential-intents-guard-ext.zip"
                 download
-                className="focus-ring inline-flex w-fit items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-500/[0.08] px-4 py-2.5 text-[13px] font-medium text-cyan-100 transition-colors hover:border-cyan-300/50 hover:bg-cyan-500/[0.13]"
+                className="focus-ring inline-flex w-fit items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-2.5 text-[13px] font-medium text-cyan-100 transition-colors hover:border-cyan-300/50 hover:bg-cyan-500/15"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 confidential-intents-guard-ext.zip
@@ -761,7 +761,7 @@ export default function HomePage() {
                       <span className="font-mono text-[10px] font-semibold tracking-[0.14em] text-cyan-300/80">
                         STEP {step.number}
                       </span>
-                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.025] text-zinc-300">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-surface-2/50 text-zinc-300">
                         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                       </span>
                     </div>
@@ -769,7 +769,7 @@ export default function HomePage() {
                       {step.title}
                     </h3>
                     <p className="mt-2 flex-1 text-[12px] leading-relaxed text-zinc-400">{step.body}</p>
-                    <div className="mt-4 overflow-hidden rounded-lg border border-white/[0.07] bg-[#04070d]/80 px-3 py-2.5">
+                    <div className="mt-4 overflow-hidden rounded-lg border border-white/[0.07] bg-surface-3/80 px-3 py-2.5">
                       <code className="block font-mono text-[10px] leading-relaxed break-words text-zinc-300">
                         {step.code}
                       </code>
@@ -779,7 +779,7 @@ export default function HomePage() {
               })}
             </div>
 
-            <div className="mt-4 grid gap-3 rounded-xl border border-white/[0.07] bg-white/[0.015] p-4 sm:grid-cols-2 sm:p-5">
+            <div className="mt-4 grid gap-3 rounded-xl border border-white/[0.07] bg-surface-2/60 p-4 sm:grid-cols-2 sm:p-5">
               <div className="flex items-start gap-2.5">
                 <Fingerprint className="mt-0.5 h-4 w-4 shrink-0 text-amber-300/80" aria-hidden="true" />
                 <p className="text-[11.5px] leading-relaxed text-zinc-400">
@@ -871,7 +871,7 @@ export default function HomePage() {
       <footer className="border-t border-white/[0.05] py-8">
         <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-4 px-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-400/20 bg-cyan-500/[0.07] text-cyan-300">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-400/20 bg-cyan-500/10 text-cyan-300">
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>

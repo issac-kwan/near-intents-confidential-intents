@@ -18,6 +18,7 @@ import {
 import { StatusBadge } from "@/components/StatusBadge";
 import { copyToClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cn";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import type { ConfigPayload, ProfileOption, ReadyPayload } from "@/lib/types";
 
 export function TopBar({
@@ -132,11 +133,11 @@ export function TopBar({
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
             <div className="flex min-w-0 items-center gap-3">
-              <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-cyan-400/25 bg-[linear-gradient(145deg,rgba(34,211,238,0.18),rgba(9,13,21,0.9)_55%,rgba(139,92,246,0.2))] shadow-[0_0_32px_rgba(34,211,238,0.14)]">
+              <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-cyan-400/25 bg-gradient-to-br from-cyan-500/20 via-violet-500/10 to-transparent shadow-[0_0_32px_rgba(34,211,238,0.14)]">
                 <ShieldCheck className="h-5 w-5 text-cyan-300" aria-hidden="true" />
                 <span
                   aria-hidden="true"
-                  className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-[#05070c] bg-emerald-400"
+                  className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-surface-0 bg-emerald-400"
                 />
               </div>
               <div className="min-w-0">
@@ -154,7 +155,7 @@ export function TopBar({
           <div className="flex flex-1 flex-wrap items-center gap-2 lg:justify-center">
             <span
               title={`BNB Chain / BSC support · verified preflight assets: ${bscAssetSymbols}`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/25 bg-amber-400/[0.08] px-2 py-1 font-mono text-[10px] font-semibold tracking-[0.08em] text-amber-200 uppercase whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/25 bg-amber-500/10 px-2 py-1 font-mono text-[10px] font-semibold tracking-[0.08em] text-amber-200 uppercase whitespace-nowrap"
             >
               <Hexagon className="h-3 w-3 fill-amber-400/20 text-amber-300" aria-hidden="true" />
               BNB Chain / BSC
@@ -168,8 +169,8 @@ export function TopBar({
               className={cx(
                 "inline-flex items-center gap-2 rounded-md border px-2.5 py-1 font-mono text-[10px] font-semibold tracking-[0.1em] uppercase whitespace-nowrap transition-colors",
                 isLiveReadOnly
-                  ? "border-emerald-400/45 bg-[linear-gradient(90deg,rgba(16,185,129,0.2),rgba(34,211,238,0.16))] text-emerald-100 shadow-[0_0_24px_rgba(16,185,129,0.18)]"
-                  : "border-emerald-400/25 bg-emerald-500/[0.12] text-emerald-300",
+                  ? "border-emerald-400/45 bg-gradient-to-r from-emerald-500/20 to-cyan-500/15 text-emerald-100 shadow-[0_0_24px_rgba(16,185,129,0.18)]"
+                  : "border-emerald-400/25 bg-emerald-500/12 text-emerald-300",
               )}
             >
               <span
@@ -226,7 +227,7 @@ export function TopBar({
           <div className="flex flex-wrap items-center gap-2">
             {requestId ? (
               <div className="flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.025] py-1 pr-1 pl-2">
-                <span className="font-mono text-[9px] tracking-[0.12em] text-zinc-600 uppercase">
+                <span className="font-mono text-[9px] tracking-[0.12em] text-zinc-500 uppercase">
                   req
                 </span>
                 <span
@@ -270,15 +271,17 @@ export function TopBar({
               </button>
             ) : null}
 
+            <ThemeToggle />
+
             <div className="flex items-center gap-2">
-              <span className="hidden items-center gap-1 font-mono text-[9px] tracking-[0.14em] text-zinc-600 uppercase xl:inline-flex">
+              <span className="hidden items-center gap-1 font-mono text-[9px] tracking-[0.14em] text-zinc-500 uppercase xl:inline-flex">
                 <Activity className="h-3 w-3" aria-hidden="true" />
                 Policy
               </span>
               <div
                 role="group"
                 aria-label="Policy profile"
-                className="flex items-center gap-0.5 rounded-lg border border-white/[0.09] bg-black/30 p-0.5"
+                className="flex items-center gap-0.5 rounded-lg border border-white/[0.09] bg-surface-2/50 p-0.5"
               >
                 {profiles.map((profile) => {
                   const active = profile.name === policy;
@@ -316,12 +319,12 @@ export function TopBar({
             </span>
           ) : null}
           <span className="ml-auto hidden items-center gap-1.5 sm:inline-flex">
-            <Cpu className="h-3 w-3 text-zinc-600" aria-hidden="true" />
+            <Cpu className="h-3 w-3 text-zinc-500" aria-hidden="true" />
             llm: <span className="text-zinc-400">{llmMode}</span>
-            <span className="text-zinc-700">/</span>
-            <Server className="h-3 w-3 text-zinc-600" aria-hidden="true" />
+            <span className="text-zinc-600">/</span>
+            <Server className="h-3 w-3 text-zinc-500" aria-hidden="true" />
             adapter: <span className="text-zinc-400">{adapterMode}</span>
-            <span className="text-zinc-700">/</span>
+            <span className="text-zinc-600">/</span>
             {isLiveReadOnly
               ? "Agent API dry quotes (read-only) · no live swaps"
               : "mock prices are offline placeholders"}
@@ -332,7 +335,7 @@ export function TopBar({
       {!loading && ready && !ready.ready ? (
         <div
           role="alert"
-          className="border-t border-rose-400/30 bg-[linear-gradient(90deg,rgba(244,63,94,0.15),rgba(127,29,29,0.08))]"
+          className="border-t border-rose-400/30 bg-gradient-to-r from-rose-500/15 to-rose-600/10"
         >
           <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-2 text-[10px] lg:px-6">
             <span className="inline-flex items-center gap-1.5 rounded border border-rose-400/35 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-[0.12em] text-rose-100 uppercase">

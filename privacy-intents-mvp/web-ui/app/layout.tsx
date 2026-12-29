@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { ThemeProvider } from "@/lib/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,10 +17,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body>
-        <div className="app-backdrop" aria-hidden="true" />
-        {children}
+        <ThemeProvider defaultTheme="system">
+          <div className="app-backdrop" aria-hidden="true" />
+          {children}
+        </ThemeProvider>
       </body>
     </html>
   );
