@@ -72,10 +72,11 @@ throughout. Semantic colour is consistent everywhere: `ALLOW` emerald · `WARN` 
 - **Sticky command bar** — `Confidential Intents Guard` (`BNB Privacy Hackathon · NEAR
   Intents`), a **BNB Chain / BSC** badge showing verified-preflight asset count, a
   prominent `LIVE READ-ONLY` (emerald/cyan, when `adapter_mode === "agent_api_dry_run"`)
-  or `MOCK` mode badge (never implying live execution), a live `/readyz` pill (polled
-  every 20s; click to re-check), the policy switcher (`strict_paranoid` / `balanced_defi`
-  / `demo_fast`, sent as `policy` on every `/api/run`), and a one-click `request_id`
-  copy control. When `/readyz` returns `503`, a red `FAIL-CLOSED` banner under the bar
+  or `MOCK` mode badge derived strictly from `adapter_mode` (never from `llm_mode`, so
+  live read-only routing stays clear), a separate subtle `LLM: MOCK` / `LLM: LIVE` pill
+  (never implying live execution), a live `/readyz` pill (polled every 20s; click to
+  re-check), the policy switcher (`strict_paranoid` / `balanced_defi` / `demo_fast`,
+  sent as `policy` on every `/api/run`), and a one-click `request_id` copy control. When `/readyz` returns `503`, a red `FAIL-CLOSED` banner under the bar
   states the exact reason (missing Agent API credentials or unreachable backend).
 - **Scenario Lab composer** — five preset cards with chain/pair pills, expected outcome badge
   and mechanic caption, plus a natural-language / raw JSON toggle (`Cmd/Ctrl + Enter` to

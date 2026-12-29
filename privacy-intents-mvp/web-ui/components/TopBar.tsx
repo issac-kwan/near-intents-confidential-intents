@@ -62,13 +62,18 @@ export function TopBar({
     ready?.mode?.execution_mode ??
     ready?.mode?.execution ??
     "dry_run_only";
+  // The mode badge reflects the adapter (execution boundary), never the LLM:
+  // an Agent API dry-run adapter is LIVE READ-ONLY even when llm_mode is mock.
   const isLiveReadOnly =
-    config?.mode.live_read_only === true ||
-    ready?.mode?.live_read_only === true ||
     adapterMode === "agent_api_dry_run" ||
     adapterMode.startsWith("agent_api") ||
-    config?.mode.mode_label === "LIVE READ-ONLY" ||
-    ready?.mode?.mode_label === "LIVE READ-ONLY";
+    (adapterMode === "unknown" &&
+      (config?.mode.live_read_only === true ||
+        ready?.mode?.live_read_only === true ||
+        config?.mode.mode_label === "LIVE READ-ONLY" ||
+        ready?.mode?.mode_label === "LIVE READ-ONLY"));
+  const llmLabel =
+    llmMode === "live" ? "LIVE" : llmMode === "mock" ? "MOCK" : llmMode.toUpperCase();
   const isReady = Boolean(ready?.ready);
   const readyReasons = ready?.adapter?.reasons ?? [];
   const readyError = ready?.error?.trim();
@@ -163,6 +168,19 @@ export function TopBar({
                 )}
               />
               {isLiveReadOnly ? "LIVE READ-ONLY" : "MOCK"}
+            </span>
+
+            <span
+              title={`llm_mode: ${llmMode} · separate from adapter_mode: ${adapterMode} · execution_mode: ${execution}`}
+              className={cx(
+                "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[10px] font-medium tracking-[0.08em] uppercase whitespace-nowrap",
+                llmMode === "live"
+                  ? "border-violet-400/25 bg-violet-500/[0.08] text-violet-200/90"
+                  : "border-white/[0.08] bg-white/[0.025] text-zinc-400",
+              )}
+            >
+              <Cpu className="h-3 w-3 opacity-70" aria-hidden="true" />
+              LLM: {llmLabel}
             </span>
 
             <button
