@@ -13,7 +13,7 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 >
 > ```bash
 > cd privacy-intents-mvp
-> python3 -m unittest discover -s tests -t .   # 239 tests OK (skipped=3)
+> python3 -m unittest discover -s tests -t .   # 243 tests OK (skipped=3)
 > python3 evals/run_evals.py                   # 101/101 cases
 > python3 evals/boundary.py                    # 14/14 boundary checks
 > python3 evals/check_redaction.py             # redaction PASS
@@ -22,6 +22,72 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 > ```
 >
 > **Honest labels:** asset metadata is `verified_preflight` (pinned public `/v1/tokens` snapshot), mock quotes/prices are deterministic **offline placeholders**, Agent API dry quotes are **read-only dry-run**, and receipts are always **`DRY_RUN_ONLY`** — no live swap, wallet signing or grant token.
+
+## How This Is Used in Real Life
+
+> *“The LLM proposes, deterministic code disposes.”*
+
+The Python MVP is a **pre-signing policy and privacy middleware layer** — not a wallet and
+not a live execution engine. It sits between an AI agent / operator prompt and a wallet,
+treasury or NEAR Intents Agent API action, returning a structured decision (`ALLOW` /
+`WARN` / `BLOCK`), a sanitized intent, a quote comparison and a `DRY_RUN_ONLY` receipt.
+**The host system keeps custody of keys and signing**; this repo never signs transactions,
+holds wallets, broadcasts swaps or issues grant tokens.
+
+### 3 Integration Modes
+
+1. **AI wallet / DeFi copilot sidecar or plugin**
+   Run `web.py` behind the copilot as private middleware and send prompts / JSON intents to
+   `POST /api/run`. The host keeps signing; the Guard enforces fail-closed policy, quarantines
+   injected or PII-bearing notes, rounds fingerprintable amounts on `WARN` (with human
+   approval), caps slippage, and forces `confidential: true` on Agent API dry-quote requests.
+   The copilot receives the reviewed intent and a `DRY_RUN_ONLY` receipt — never a signature.
+2. **DAO & treasury operations gatekeeper**
+   Put the pipeline in front of treasury / multisig proposals using the `strict_paranoid`
+   profile. Review the side-by-side `WARN` sanitization diff (original vs auto-sanitized
+   intent), approve the safe version or cancel (the CLI and stdlib page also expose
+   "proceed with original"), and export redacted `.md` / `.json` compliance audit bundles
+   from the console audit bar or `run_demo.py --export-audit`.
+3. **NEAR Intents Agent API guard layer**
+   Run `web.py --agent-api` + the Next.js console behind an authenticated reverse proxy with
+   `MVP_WEB_AUTH_TOKEN` enforced on backend `/api/config` + `/api/run`, per-IP rate limiting,
+   a bounded worker pool and read-only `AgentApiAdapter` dry quotes. Profiles
+   `strict_paranoid` / `balanced_defi` / `demo_fast` map to the documented Agent API policy
+   template (BSC asset allowlists, slippage caps, confidential routing); the browser never
+   sees the API key or bearer token. No live swap is ever broadcast.
+
+### Exact commands: live read-only vs deterministic mock
+
+```bash
+# Production / live read-only — real Agent API dry quotes only.
+# Requires NEAR_INTENTS_AGENT_API_KEY + AGENT_ID in privacy-intents-mvp/.env;
+# fails closed (startup exit 2 / /readyz HTTP 503) if they are missing.
+cd privacy-intents-mvp
+python3 web.py --agent-api                       # or: MVP_MODE=live python3 web.py
+./scripts/start_prod.sh                          # web.py --agent-api + Next.js npm run start
+docker compose up --build                        # backend + frontend + Caddy reverse proxy
+                                                 # (.env mounted at runtime, never baked in)
+
+# Deterministic mock default — zero keys, zero network (CI, evals, tests).
+python3 web.py --mock                            # or plain: python3 web.py
+python3 -m unittest discover -s tests -t .       # 243 tests (3 live-contract skipped)
+python3 evals/run_evals.py                       # 101/101
+python3 evals/boundary.py                        # 14/14
+python3 evals/check_redaction.py                 # redaction PASS
+python3 evals/gate.py                            # GATE: PASS
+python3 evals/fuzz.py
+cd web-ui && npm run lint && npm run typecheck && npm run build
+```
+
+Live read-only mode reports `adapter_mode: "agent_api_dry_run"` and
+`execution_mode: "dry_run_only"` in `/api/config`, `/api/run` and audit exports. The console
+shows a prominent emerald/cyan `LIVE READ-ONLY` badge instead of `MOCK`, keeps
+`DRY_RUN_ONLY` visible on quote/receipt panels, and renders a fail-closed banner whenever
+`/readyz` returns `503` (missing credentials or unreachable backend). `NEAR_INTENTS_AGENT_API_KEY`,
+`AGENT_ID` and `MVP_WEB_AUTH_TOKEN` stay server-side and never appear in `NEXT_PUBLIC_*`,
+logs, audit bundles or client JS.
+
+---
 
 The TypeScript repo is deliberately split into three testable layers:
 

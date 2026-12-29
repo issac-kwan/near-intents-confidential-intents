@@ -4,8 +4,12 @@ export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue
 export interface ModeInfo {
   llm: string;
   adapter: string;
+  adapter_mode?: string;
   execution: string;
+  execution_mode?: string;
   live_execution?: boolean;
+  live_read_only?: boolean;
+  mode_label?: string;
   label?: string;
 }
 
@@ -65,6 +69,9 @@ export interface ConfigPayload {
   catalog?: CatalogPayload;
   verification?: {
     adapter?: string;
+    adapter_mode?: string;
+    execution_mode?: string;
+    mode_label?: string;
     mock_prices?: string;
     live_execution?: boolean;
     assets?: string;

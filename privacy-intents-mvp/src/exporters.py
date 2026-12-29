@@ -27,6 +27,8 @@ INTENT_FIELDS = (
     "max_slippage_bps",
     "deadline_sec",
     "notes",
+    "from_chain",
+    "to_chain",
 )
 
 
@@ -72,6 +74,9 @@ def build_bundle(result: PipelineResult, *, llm_mode: str | None = None) -> dict
         "profile": result.profile or config.active_profile(),
         "llm_mode": llm_mode or result.llm_mode,
         "adapter_mode": result.adapter_mode,
+        "mode_label": (
+            "LIVE READ-ONLY" if result.adapter_mode == "agent_api_dry_run" else "MOCK"
+        ),
         "execution_mode": result.execution_mode,
         "final_status": result.final_status,
         "user_input": result.user_input,
@@ -148,6 +153,7 @@ def _render_markdown(bundle: dict) -> str:
         f"- **profile:** {bundle['profile']}",
         f"- **llm_mode:** {bundle['llm_mode']}",
         f"- **adapter_mode:** {bundle['adapter_mode']}",
+        f"- **mode_label:** {bundle['mode_label']}",
         f"- **execution_mode:** {bundle['execution_mode']}",
         f"- **final_status:** {bundle['final_status']}",
         "",

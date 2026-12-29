@@ -10,6 +10,7 @@ import {
   LockKeyhole,
   RefreshCw,
   Server,
+  ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -49,16 +50,49 @@ export function TopBar({
   }, []);
 
   const llmMode = config?.mode.llm ?? ready?.mode?.llm ?? "unknown";
-  const adapterMode = config?.mode.adapter ?? ready?.mode?.adapter ?? "unknown";
-  const execution = config?.mode.execution ?? ready?.mode?.execution ?? "dry_run_only";
+  const adapterMode =
+    config?.mode.adapter_mode ??
+    config?.mode.adapter ??
+    ready?.mode?.adapter_mode ??
+    ready?.mode?.adapter ??
+    "unknown";
+  const execution =
+    config?.mode.execution_mode ??
+    config?.mode.execution ??
+    ready?.mode?.execution_mode ??
+    ready?.mode?.execution ??
+    "dry_run_only";
   const isLiveReadOnly =
-    llmMode === "live" || adapterMode === "agent_api_dry_run" || adapterMode.startsWith("agent_api");
+    config?.mode.live_read_only === true ||
+    ready?.mode?.live_read_only === true ||
+    adapterMode === "agent_api_dry_run" ||
+    adapterMode.startsWith("agent_api") ||
+    config?.mode.mode_label === "LIVE READ-ONLY" ||
+    ready?.mode?.mode_label === "LIVE READ-ONLY";
   const isReady = Boolean(ready?.ready);
   const readyReasons = ready?.adapter?.reasons ?? [];
+  const readyError = ready?.error?.trim();
+  const failClosedDetail =
+    readyError ||
+    (readyReasons.length ? readyReasons.join(", ") : "") ||
+    ready?.code ||
+    "adapter check failed";
+  const backendUnreachable =
+    ready?.code === "BACKEND_UNREACHABLE" ||
+    ready?.code === "BACKEND_CONFIG_ERROR" ||
+    ready?.code === "BACKEND_TIMEOUT";
+  const credentialsMissing = readyReasons.some(
+    (reason) => reason.includes("missing") || reason.includes("malformed"),
+  );
+  const failClosedHint = backendUnreachable
+    ? "The Next.js proxy could not reach the Python backend. Start the backend (live read-only or mock), then click Reconnect."
+    : credentialsMissing
+      ? "Required Agent API credentials are missing or malformed. Configure them in the server-side environment; /api/run stays fail-closed until fixed."
+      : "The adapter is not ready. /api/run stays fail-closed until /readyz passes.";
   const readyTitle = ready
     ? ready.ready
       ? "Backend readiness check passed (local adapter config). Click to re-check /readyz."
-      : `Not ready: ${readyReasons.length ? readyReasons.join(", ") : "adapter check failed"}`
+      : `FAIL-CLOSED: ${failClosedDetail}`
     : "Readiness status unavailable.";
 
   const selectedProfile = profiles.find((profile) => profile.name === policy);
@@ -113,29 +147,22 @@ export function TopBar({
             </span>
 
             <span
-              title={`llm_mode: ${llmMode} · adapter_mode: ${adapterMode} · live execution is never enabled`}
-              className="inline-flex items-center gap-2 rounded-md border border-white/[0.09] bg-black/30 px-1 py-1 font-mono text-[10px] font-semibold tracking-[0.08em] uppercase"
+              title={`llm_mode: ${llmMode} · adapter_mode: ${adapterMode} · execution_mode: ${execution} · live execution is never enabled`}
+              className={cx(
+                "inline-flex items-center gap-2 rounded-md border px-2.5 py-1 font-mono text-[10px] font-semibold tracking-[0.1em] uppercase whitespace-nowrap transition-colors",
+                isLiveReadOnly
+                  ? "border-emerald-400/45 bg-[linear-gradient(90deg,rgba(16,185,129,0.2),rgba(34,211,238,0.16))] text-emerald-100 shadow-[0_0_24px_rgba(16,185,129,0.18)]"
+                  : "border-emerald-400/25 bg-emerald-500/[0.12] text-emerald-300",
+              )}
             >
               <span
+                aria-hidden="true"
                 className={cx(
-                  "rounded px-1.5 py-0.5 transition-colors",
-                  !isLiveReadOnly
-                    ? "border border-emerald-400/25 bg-emerald-500/[0.12] text-emerald-300"
-                    : "text-zinc-600",
+                  "h-1.5 w-1.5 rounded-full",
+                  isLiveReadOnly ? "bg-emerald-300" : "bg-emerald-400",
                 )}
-              >
-                Mock
-              </span>
-              <span
-                className={cx(
-                  "rounded px-1.5 py-0.5 transition-colors",
-                  isLiveReadOnly
-                    ? "border border-violet-400/25 bg-violet-500/[0.14] text-violet-200"
-                    : "text-zinc-600",
-                )}
-              >
-                Live read-only
-              </span>
+              />
+              {isLiveReadOnly ? "LIVE READ-ONLY" : "MOCK"}
             </span>
 
             <button
@@ -265,19 +292,27 @@ export function TopBar({
             <Server className="h-3 w-3 text-zinc-600" aria-hidden="true" />
             adapter: <span className="text-zinc-400">{adapterMode}</span>
             <span className="text-zinc-700">/</span>
-            mock prices are offline placeholders
+            {isLiveReadOnly
+              ? "Agent API dry quotes (read-only) · no live swaps"
+              : "mock prices are offline placeholders"}
           </span>
         </div>
       </div>
 
       {!loading && ready && !ready.ready ? (
-        <div className="border-t border-amber-400/10 bg-amber-500/[0.04]">
-          <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-2 gap-y-1 px-4 py-1.5 font-mono text-[10px] text-amber-200/80 lg:px-6">
-            <span className="tracking-wider text-amber-300/90 uppercase">readiness</span>
-            <span>
-              /readyz returned not ready
-              {readyReasons.length ? `: ${readyReasons.join(", ")}` : ""}
+        <div
+          role="alert"
+          className="border-t border-rose-400/30 bg-[linear-gradient(90deg,rgba(244,63,94,0.15),rgba(127,29,29,0.08))]"
+        >
+          <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-2 text-[10px] lg:px-6">
+            <span className="inline-flex items-center gap-1.5 rounded border border-rose-400/35 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-[0.12em] text-rose-100 uppercase">
+              <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+              FAIL-CLOSED
             </span>
+            <span className="font-mono font-semibold text-rose-100">
+              /readyz returned 503 — not ready{ready.code ? ` (${ready.code})` : ""}: {failClosedDetail}
+            </span>
+            <span className="text-rose-200/80">{failClosedHint}</span>
           </div>
         </div>
       ) : null}

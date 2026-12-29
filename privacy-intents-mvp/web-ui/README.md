@@ -7,7 +7,9 @@ no wallet signing, no live trades, no telemetry or analytics.
 
 The browser only ever talks to this Next.js app on the same origin. Next.js Route Handlers
 proxy `/api/config`, `/api/readyz` and `/api/run` to the Python backend **server-side**, so
-`web.py` needs no wildcard CORS and any auth token stays on the server.
+`web.py` needs no wildcard CORS and any auth token stays on the server. It supports both
+the deterministic `MOCK` default and production **live read-only** mode
+(`adapter_mode: "agent_api_dry_run"`, execution always `DRY_RUN_ONLY`).
 
 ## Quick start (two terminals)
 
@@ -36,6 +38,30 @@ npm run build       # optimized production build
 npm run start       # serve the production build (default http://localhost:3000)
 ```
 
+### Live read-only production launcher
+
+Mock remains the deterministic default for CI/evals/unit tests (`python3 web.py --mock`).
+For production live read-only dry quotes, export `NEAR_INTENTS_AGENT_API_KEY` and `AGENT_ID`
+in `privacy-intents-mvp/.env`, build `web-ui`, then run the parent launcher:
+
+```bash
+cd privacy-intents-mvp
+./scripts/start_prod.sh
+```
+
+It starts `python3 web.py --agent-api` + `npm run start`, generates/reuses
+`MVP_WEB_AUTH_TOKEN`, forwards `BACKEND_URL` and `MVP_WEB_AUTH_TOKEN` to the Next.js
+server-side proxy only, waits for `/readyz`, and shuts both processes down gracefully.
+`docker compose up --build` does the same behind a Caddy reverse proxy with `.env`
+mounted at runtime and never baked into an image.
+
+Live read-only mode **fails closed**: if the Agent API credentials are missing,
+`web.py --agent-api` exits at startup (and `/readyz` returns HTTP `503` if an adapter is not
+ready), never silently falling back to mock. The console then shows a prominent
+emerald/cyan `LIVE READ-ONLY` badge (instead of `MOCK`) and a red `FAIL-CLOSED` banner
+explaining the missing credentials or unreachable backend. Execution stays
+`DRY_RUN_ONLY`; no live swap, wallet signature or grant token is ever requested.
+
 ## What the console does
 
 A dense, dark-mode **DeFi security console** on an obsidian/slate backdrop: crisp 1px borders,
@@ -45,10 +71,12 @@ throughout. Semantic colour is consistent everywhere: `ALLOW` emerald · `WARN` 
 
 - **Sticky command bar** — `Confidential Intents Guard` (`BNB Privacy Hackathon · NEAR
   Intents`), a **BNB Chain / BSC** badge showing verified-preflight asset count, a
-  `MOCK` / `LIVE READ-ONLY` mode switch derived from `llm_mode` + `adapter_mode` (never
-  implying live execution), a live `/readyz` pill (polled every 20s; click to re-check),
-  the policy switcher (`strict_paranoid` / `balanced_defi` / `demo_fast`, sent as `policy`
-  on every `/api/run`), and a one-click `request_id` copy control.
+  prominent `LIVE READ-ONLY` (emerald/cyan, when `adapter_mode === "agent_api_dry_run"`)
+  or `MOCK` mode badge (never implying live execution), a live `/readyz` pill (polled
+  every 20s; click to re-check), the policy switcher (`strict_paranoid` / `balanced_defi`
+  / `demo_fast`, sent as `policy` on every `/api/run`), and a one-click `request_id`
+  copy control. When `/readyz` returns `503`, a red `FAIL-CLOSED` banner under the bar
+  states the exact reason (missing Agent API credentials or unreachable backend).
 - **Scenario Lab composer** — five preset cards with chain/pair pills, expected outcome badge
   and mechanic caption, plus a natural-language / raw JSON toggle (`Cmd/Ctrl + Enter` to
   run). Presets:
@@ -80,7 +108,7 @@ throughout. Semantic colour is consistent everywhere: `ALLOW` emerald · `WARN` 
 - **Audit bar** — sticky bottom bar with `request_id` copy, total runtime in ms, a
   `redacted export` badge, and one-click **Export Audit `.md`** (backend `audit_md`) /
   **`.json`** (already-redacted response bundle). Exports never contain raw preset PII.
-- **Proof strip** — `101/101` evals · `14/14` boundary · `239` unit tests (3 live-contract
+- **Proof strip** — `101/101` evals · `14/14` boundary · `243` unit tests (3 live-contract
   skipped) · redaction `PASS` · `3` BSC verified-preflight assets (`USDT · USDC · BNB`).
 
 ## Verified preset outcomes (`balanced_defi`, mock LLM + mock adapter)
@@ -119,11 +147,17 @@ When `web.py` is started with a token (required if it binds off-loopback):
 cd privacy-intents-mvp
 export MVP_WEB_AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 python3 web.py --auth-token "$MVP_WEB_AUTH_TOKEN"
+# or let the production launcher wire backend + Next.js auth automatically:
+./scripts/start_prod.sh
 ```
 
 Put the **same** token in `web-ui/.env.local` (`MVP_WEB_AUTH_TOKEN=…`) or the environment of
 the Next.js process — never in a `NEXT_PUBLIC_*` variable. The browser talks to Next.js
-without auth; Next.js adds the bearer header when calling `web.py`.
+without auth; Next.js adds the bearer header when calling `web.py`. In Docker Compose,
+`.env` is mounted read-only into the backend at runtime and only `BACKEND_URL` +
+`MVP_WEB_AUTH_TOKEN` are passed to the frontend service; no secret is copied into an image.
+For shared/public deployments put your own user authentication/SSO at the reverse proxy too
+(the console itself has no browser login).
 
 ## Proxy & security notes
 
@@ -196,7 +230,7 @@ web-ui/
 
 ```bash
 cd privacy-intents-mvp
-python3 -m unittest discover -s tests -t .   # 239 tests OK (skipped=3)
+python3 -m unittest discover -s tests -t .   # 243 tests OK (skipped=3)
 python3 evals/run_evals.py                   # 101/101
 python3 evals/boundary.py                    # 14/14
 python3 evals/check_redaction.py             # redaction PASS
@@ -210,16 +244,19 @@ npm run build                                # Next.js production build
 
 The console's Next.js Route Handlers are smoke-tested end to end against
 `python3 web.py` (config, readiness, mock run, BSC preset, PII WARN approve/cancel,
-raw JSON Honeypot preset, audit export). Rendering is React text nodes only —
-there is no `dangerouslySetInnerHTML` anywhere in the app.
+raw JSON Honeypot preset, audit export) and against `python3 web.py --agent-api`
+(live read-only `/readyz` + `/api/config` label checks, plus a missing-credential
+fail-closed startup check and client-bundle secret scan). Rendering is React text nodes
+only — there is no `dangerouslySetInnerHTML` anywhere in the app.
 
 ## Limitations
 
 - **Dry-run only** — the backend never submits live intents, signs transactions or moves
   funds; the console only visualises the backend's dry-run receipts. `MOCK` mode uses
   deterministic offline placeholder quotes/prices — not live market data. `LIVE READ-ONLY`
-  (optional Agent API adapter) only fetches read-only dry quotes; execution stays
-  `DRY_RUN_ONLY`.
+  (`--agent-api` / `MVP_MODE=live`) only fetches read-only Agent API dry quotes with
+  `confidential: true, dry: true`; execution stays `DRY_RUN_ONLY`. Missing Agent API
+  credentials fail closed (startup exit / `/readyz` `503` / red console banner).
 - **BSC labels** — token/asset metadata is `verified_preflight` (pinned public
   `/v1/tokens` snapshot); chain metadata is descriptive routing data and does not move
   funds or sign transactions.

@@ -1,0 +1,19 @@
+# Never bake runtime secrets or local artifacts into the image.
+.env
+**/.env
+**/.env.*
+**/node_modules
+**/.next
+**/__pycache__
+**/*.pyc
+**/.venv
+**/tsconfig.tsbuildinfo
+**/next-env.d.ts
+**/coverage
+**/dist
+**/*.log
+exports/
+state/
+.intents/
+.git/
+.DS_Store

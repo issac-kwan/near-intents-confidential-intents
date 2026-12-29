@@ -1,0 +1,13 @@
+# Local reverse proxy in front of the Next.js console. For a public deployment,
+# add a real hostname and TLS (Caddy can obtain certificates automatically) and
+# keep the backend/frontend unexposed on the internal Docker network.
+:8080 {
+	encode zstd gzip
+	reverse_proxy frontend:3000
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		-Server
+	}
+}

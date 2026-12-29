@@ -4,8 +4,15 @@
 Run locally with:
 
     python3 web.py                 # http://127.0.0.1:8765 — mock LLM + mock adapter
-    python3 web.py --agent-api     # read-only Agent API dry quotes (never live)
+    python3 web.py --mock          # explicit deterministic mock mode (CI/evals default)
+    python3 web.py --agent-api     # production live read-only Agent API dry quotes
+    MVP_MODE=live python3 web.py   # same live read-only mode via environment
     python3 web.py --policy strict_paranoid --port 8080
+
+Live read-only mode uses ``AgentApiAdapter`` (``confidential: true``, ``dry: true``)
+and FAILS CLOSED at startup / ``/readyz`` (HTTP 503) if the Agent API env vars
+are missing. It never silently falls back to mock. ``submit_intent()`` remains
+strictly ``DRY_RUN_ONLY`` and no live swap is ever submitted.
 
 The UI exposes:
 - a natural-language / JSON intent input and a policy-profile selector
@@ -122,6 +129,49 @@ def validate_bind_security(host: str, auth_token: str | None) -> str:
     return token
 
 
+WEB_MODE_MOCK = "mock"
+WEB_MODE_LIVE = "live"
+LIVE_ADAPTER_MODE = "agent_api_dry_run"
+_LIVE_MODE_VALUES = {"live", "agent_api", "agent-api", "agent_api_dry_run"}
+
+
+def resolve_web_mode(
+    *,
+    mock: bool = False,
+    agent_api: bool = False,
+    env: dict | None = None,
+) -> str:
+    """Resolve the runtime adapter mode, failing closed on unknown values.
+
+    Precedence: explicit ``--mock`` > explicit ``--agent-api`` > ``MVP_MODE``
+    (``mock`` default, ``live`` selects the read-only Agent API adapter) >
+    deterministic mock. Missing credentials are checked later by readiness so
+    live mode never silently falls back to mock.
+    """
+    if mock and agent_api:
+        raise ValueError("--mock and --agent-api are mutually exclusive")
+    environ = os.environ if env is None else env
+    raw = (environ.get("MVP_MODE") or "").strip().lower()
+    if raw and raw not in ("mock", *_LIVE_MODE_VALUES):
+        raise ValueError("MVP_MODE must be 'mock' or 'live'")
+    if mock:
+        return WEB_MODE_MOCK
+    if agent_api:
+        return WEB_MODE_LIVE
+    if raw in _LIVE_MODE_VALUES:
+        return WEB_MODE_LIVE
+    return WEB_MODE_MOCK
+
+
+def build_web_adapter(mode: str):
+    """Create the adapter for a resolved web mode (only selection point)."""
+    if mode == WEB_MODE_LIVE:
+        return create_adapter("agent_api")
+    if mode == WEB_MODE_MOCK:
+        return create_adapter("mock")
+    raise ValueError(f"unknown web mode: {mode!r}")
+
+
 class WebApp:
     """Framework-free application object shared by the HTTP handler and tests."""
 
@@ -171,11 +221,17 @@ class WebApp:
             self._executor.shutdown(wait=False, cancel_futures=True)
 
     def mode_info(self) -> dict:
+        adapter_mode = getattr(self.adapter, "mode", "mock")
+        live_read_only = adapter_mode == LIVE_ADAPTER_MODE or adapter_mode.startswith("agent_api")
         return {
             "llm": "live" if getattr(self.llm, "is_live", False) else "mock",
-            "adapter": getattr(self.adapter, "mode", "mock"),
+            "adapter": adapter_mode,
+            "adapter_mode": adapter_mode,
             "execution": "dry_run_only",
+            "execution_mode": "dry_run_only",
             "live_execution": False,
+            "live_read_only": bool(live_read_only),
+            "mode_label": "LIVE READ-ONLY" if live_read_only else "MOCK",
             "label": "DRY-RUN ONLY — no live trades are ever submitted",
         }
 
@@ -231,10 +287,17 @@ class WebApp:
             "catalog": token_catalog.catalog_payload(),
             "verification": {
                 "adapter": mode["adapter"],
-                "mock_prices": "offline_placeholder_not_live",
+                "adapter_mode": mode["adapter_mode"],
+                "execution_mode": mode["execution_mode"],
+                "mode_label": mode["mode_label"],
+                "mock_prices": (
+                    "offline_placeholder_not_live"
+                    if not mode["live_read_only"]
+                    else "not_used_live_read_only"
+                ),
                 "live_execution": False,
                 "assets": "verified_preflight",
-                "dry_quotes": "dry_run_only",
+                "dry_quotes": "dry_run_read_only" if mode["live_read_only"] else "dry_run_only",
             },
         }
 
@@ -357,13 +420,19 @@ class WebApp:
             if pending_warn
             else None
         )
-        payload = {
-            "request_id": request_id,
-            "mode": {
+        mode = self.mode_info()
+        mode.update(
+            {
                 "llm": result.llm_mode,
                 "adapter": result.adapter_mode,
+                "adapter_mode": result.adapter_mode,
                 "execution": result.execution_mode,
-            },
+                "execution_mode": result.execution_mode,
+            }
+        )
+        payload = {
+            "request_id": request_id,
+            "mode": mode,
             "profile": profile,
             "final_status": result.final_status,
             "timings_ms": result.timings_ms,
@@ -462,6 +531,7 @@ PAGE_HTML = """<!doctype html>
   #mode-banner { margin-top:10px; display:inline-block; padding:6px 10px; border-radius:6px;
                  background:#3b2a08; color:#fde68a; border:1px solid #8a6414;
                  font-weight:600; font-size:13px; }
+  #mode-banner.live { background:#062b22; color:#a7f3d0; border-color:#10b981; }
   main { max-width: 1100px; margin: 0 auto; padding: 20px; display:grid; gap:16px; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
   label { display:block; font-size:13px; color:var(--muted); margin-bottom:5px; }
@@ -542,7 +612,11 @@ PAGE_HTML = """<!doctype html>
   let busy = false;
 
   function modeText(mode) {
-    return "DRY-RUN ONLY · execution=" + mode.execution + " · LLM=" + mode.llm + " · adapter=" + mode.adapter;
+    const modeLabel = mode.mode_label || (
+      mode.adapter_mode === "agent_api_dry_run" ? "LIVE READ-ONLY" : "MOCK"
+    );
+    return modeLabel + " · DRY-RUN ONLY · execution=" + (mode.execution_mode || mode.execution) +
+      " · LLM=" + mode.llm + " · adapter=" + (mode.adapter_mode || mode.adapter);
   }
 
   function setBusy(value) {
@@ -569,6 +643,7 @@ PAGE_HTML = """<!doctype html>
       const cfg = await res.json();
       if (!res.ok) throw new Error(cfg.error || "config failed");
       el("mode-banner").textContent = modeText(cfg.mode) + " · " + cfg.mode.label;
+      el("mode-banner").classList.toggle("live", Boolean(cfg.mode.live_read_only));
       const select = el("policy");
       select.replaceChildren();
       for (const profile of cfg.profiles) {
@@ -669,6 +744,7 @@ PAGE_HTML = """<!doctype html>
   function render(data) {
     auditMd = data.audit_md || "";
     el("mode-banner").textContent = modeText(data.mode) + " · DRY-RUN ONLY — no live trades are ever submitted";
+    el("mode-banner").classList.toggle("live", Boolean(data.mode.live_read_only));
     const status = el("status");
     status.textContent = data.final_status;
     status.className = statusClass(data.final_status);
@@ -968,9 +1044,15 @@ def main() -> None:
         help="default policy profile (default: balanced_defi)",
     )
     parser.add_argument(
+        "--mock",
+        action="store_true",
+        help="force deterministic mock mode (default for CI/evals/tests; overrides MVP_MODE)",
+    )
+    parser.add_argument(
         "--agent-api",
         action="store_true",
-        help="use the read-only Agent API dry-quote adapter (requires API key + AGENT_ID)",
+        help="production live read-only mode: Agent API dry-quote adapter "
+        "(requires NEAR_INTENTS_AGENT_API_KEY + AGENT_ID; fails closed if missing)",
     )
     parser.add_argument(
         "--max-workers",
@@ -1001,20 +1083,32 @@ def main() -> None:
     auth_token = args.auth_token if args.auth_token is not None else os.environ.get("MVP_WEB_AUTH_TOKEN", "")
     try:
         auth_token = validate_bind_security(args.host, auth_token)
+        web_mode = resolve_web_mode(mock=args.mock, agent_api=args.agent_api)
+        adapter = build_web_adapter(web_mode)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(2)
-
-    adapter = create_adapter("agent_api" if args.agent_api else "mock")
-    if args.agent_api and (
-        not getattr(adapter, "api_key", "") or not getattr(adapter, "agent_id", "")
-    ):
-        print(
-            "Agent API mode requires NEAR_INTENTS_AGENT_API_KEY and AGENT_ID in .env "
-            "(dry-run only; no grant token is needed).",
-            file=sys.stderr,
-        )
+    except Exception as exc:  # noqa: BLE001 — startup config must fail closed
+        print(f"Failed to initialize backend adapter: {type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(2)
+
+    if web_mode == WEB_MODE_LIVE:
+        check = getattr(adapter, "readiness", None)
+        ready_state = check() if callable(check) else {"ready": False, "reasons": ["adapter_readiness_unavailable"]}
+        if not isinstance(ready_state, dict) or not ready_state.get("ready"):
+            reasons = (
+                ", ".join(str(reason) for reason in ready_state.get("reasons", []))
+                if isinstance(ready_state, dict)
+                else "adapter_readiness_malformed"
+            )
+            print(
+                "Live read-only mode FAILED CLOSED: /readyz would return 503 "
+                f"({reasons or 'adapter not ready'}). Set NEAR_INTENTS_AGENT_API_KEY and "
+                "AGENT_ID in .env (dry-run only; no grant token is needed) or run with "
+                "--mock for deterministic CI mode.",
+                file=sys.stderr,
+            )
+            sys.exit(2)
 
     app = WebApp(
         adapter=adapter,
@@ -1027,8 +1121,8 @@ def main() -> None:
     server = make_server(args.host, args.port, app)
     mode = app.mode_info()
     print(
-        f"Serving http://{args.host}:{args.port} · LLM={mode['llm']} · "
-        f"adapter={mode['adapter']} · execution={mode['execution']} (no live trades) · "
+        f"Serving http://{args.host}:{args.port} · mode={mode['mode_label']} · LLM={mode['llm']} · "
+        f"adapter_mode={mode['adapter_mode']} · execution_mode={mode['execution_mode']} (no live trades) · "
         f"max_workers={app.max_workers} · deadline={app.request_deadline_sec:g}s · "
         f"auth={'on' if app.auth_token else 'off (loopback only)'}"
     )

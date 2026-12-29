@@ -20,6 +20,70 @@ MVP. There is no live execution or wallet signing.
 > directory is the self-contained evaluated submission with the web UI, threat
 > model, 101-case eval suite, first-class BNB Chain / BSC support and dry-run-only boundary.
 
+## How This Is Used in Real Life
+
+> *“The LLM proposes, deterministic code disposes.”*
+
+The Guard is a **pre-signing policy and privacy middleware layer** — not a wallet and not a
+live execution engine. It sits between an AI agent / operator prompt and a wallet, treasury
+or NEAR Intents Agent API action, returning a structured decision (`ALLOW` / `WARN` /
+`BLOCK`), sanitized intent, quote comparison and `DRY_RUN_ONLY` receipt. **The host system
+keeps custody of keys and signing**; this MVP never signs transactions, broadcasts swaps or
+issues grant tokens.
+
+### 3 Integration Modes
+
+1. **AI wallet / DeFi copilot sidecar or plugin**
+   Run `web.py` behind the copilot as private middleware and send prompts / JSON intents to
+   `POST /api/run`. The host keeps signing; the Guard enforces fail-closed policy, quarantines
+   injected or PII-bearing notes, rounds fingerprintable amounts on `WARN` (with human
+   approval), caps slippage, and forces `confidential: true` on Agent API dry-quote requests.
+   The copilot receives the reviewed intent and a `DRY_RUN_ONLY` receipt — never a signature.
+2. **DAO & treasury operations gatekeeper**
+   Put the pipeline in front of treasury / multisig proposals using the `strict_paranoid`
+   profile. Review the side-by-side `WARN` sanitization diff (original vs auto-sanitized
+   intent), approve the safe version or cancel (the CLI and stdlib page also expose
+   "proceed with original"), and export redacted `.md` / `.json` compliance audit bundles
+   from the console audit bar or `run_demo.py --export-audit`.
+3. **NEAR Intents Agent API guard layer**
+   Run `web.py --agent-api` + the Next.js console behind an authenticated reverse proxy with
+   `MVP_WEB_AUTH_TOKEN` enforced on backend `/api/config` + `/api/run`, per-IP rate limiting,
+   a bounded worker pool and read-only `AgentApiAdapter` dry quotes. Profiles
+   `strict_paranoid` / `balanced_defi` / `demo_fast` map to the documented Agent API policy
+   template (BSC asset allowlists, slippage caps, confidential routing); the browser never
+   sees the API key or bearer token. No live swap is ever broadcast.
+
+### Exact commands: live read-only vs deterministic mock
+
+```bash
+# Production / live read-only — real Agent API dry quotes only.
+# Requires NEAR_INTENTS_AGENT_API_KEY + AGENT_ID in privacy-intents-mvp/.env;
+# fails closed (startup exit 2 / /readyz HTTP 503) if they are missing.
+cd privacy-intents-mvp
+python3 web.py --agent-api                       # or: MVP_MODE=live python3 web.py
+./scripts/start_prod.sh                          # web.py --agent-api + Next.js npm run start
+docker compose up --build                        # backend + frontend + Caddy reverse proxy
+                                                 # (.env mounted at runtime, never baked in)
+
+# Deterministic mock default — zero keys, zero network (CI, evals, tests).
+python3 web.py --mock                            # or plain: python3 web.py
+python3 -m unittest discover -s tests -t .       # 243 tests (3 live-contract skipped)
+python3 evals/run_evals.py                       # 101/101
+python3 evals/boundary.py                        # 14/14
+python3 evals/check_redaction.py                 # redaction PASS
+python3 evals/gate.py                            # GATE: PASS
+python3 evals/fuzz.py
+cd web-ui && npm run lint && npm run typecheck && npm run build
+```
+
+Live read-only mode reports `adapter_mode: "agent_api_dry_run"` and
+`execution_mode: "dry_run_only"` in `/api/config`, `/api/run` and audit exports. The console
+shows a prominent emerald/cyan `LIVE READ-ONLY` badge instead of `MOCK`, keeps
+`DRY_RUN_ONLY` visible on quote/receipt panels, and renders a fail-closed banner whenever
+`/readyz` returns `503` (missing credentials or unreachable backend). `NEAR_INTENTS_AGENT_API_KEY`,
+`AGENT_ID` and `MVP_WEB_AUTH_TOKEN` stay server-side and never appear in `NEXT_PUBLIC_*`,
+logs, audit bundles or client JS.
+
 ## Quick start
 
 ```bash
@@ -30,7 +94,7 @@ python3 evals/run_evals.py              # 101-case deterministic eval suite → 
 python3 evals/check_redaction.py        # telemetry audit: no PII/secrets in any artifact
 python3 evals/gate.py                   # baseline regression gate (PASS required)
 python3 evals/fuzz.py                   # seeded property/fuzz invariants (250 iterations × 5 suites)
-python3 -m unittest discover -s tests -t .   # 239 unit/integration tests (3 live-contract skipped by default)
+python3 -m unittest discover -s tests -t .   # 243 unit/integration tests (3 live-contract skipped by default)
 python3 evals/benchmark.py              # offline latency benchmark (--live for opt-in dry quotes)
 python3 evals/compare_models.py         # multi-model scoreboard (mock + configured providers)
 ```
@@ -64,8 +128,12 @@ opt-in).
 
 ```bash
 python3 web.py                                  # http://127.0.0.1:8765, mock LLM + mock adapter
+python3 web.py --mock                           # explicit deterministic mock (CI/evals/tests; overrides MVP_MODE)
 python3 web.py --policy strict_paranoid         # choose the default profile
-python3 web.py --agent-api                      # read-only Agent API dry quotes
+python3 web.py --agent-api                      # live read-only Agent API dry quotes (fails closed without creds)
+MVP_MODE=live python3 web.py                    # same live read-only mode via environment
+./scripts/start_prod.sh                         # backend + Next.js production console (auth token forwarded)
+docker compose up --build                       # backend + frontend + reverse proxy (runtime .env mount)
 python3 web.py --host 127.0.0.1 --port 8080
 python3 web.py --max-workers 4 --request-deadline 60 --rate-limit 120
 python3 web.py --host 0.0.0.0 --auth-token "$MVP_WEB_AUTH_TOKEN"   # off-loopback requires auth
@@ -388,7 +456,7 @@ regardless of the selected live model.
 ### Unit tests & fuzz invariants
 
 ```bash
-python3 -m unittest discover -s tests -t .   # 239 stdlib unittest tests (3 live-contract skipped by default)
+python3 -m unittest discover -s tests -t .   # 243 stdlib unittest tests (3 live-contract skipped by default)
 python3 evals/fuzz.py --seed 20261227 --iterations 250
 ```
 
@@ -517,6 +585,7 @@ ignored. Explicit deployment overrides must use the `MVP_POLICY_*` namespace:
 | `LLM_API_KEY` | *(empty → mock)* | enables the OpenAI-compatible client |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | any OpenAI-compatible endpoint |
 | `LLM_MODEL` | `gpt-4o-mini` | model name |
+| `MVP_MODE` | `mock` | `mock` (deterministic CI default) or `live` (live read-only Agent API dry quotes; fails closed without creds). `--mock` / `--agent-api` flags take precedence |
 | `NEAR_INTENTS_ADAPTER` | `mock` | `mock` or `agent_api` (read-only dry quotes; same as `--agent-api`) |
 | `NEAR_INTENTS_AGENT_API_KEY` | *(empty)* | Agent API key for `whoami` + dry swap; never commit |
 | `NEAR_INTENTS_AGENT_API_URL` | `https://api.agentsonintents.com` | plain origin; HTTPS required except localhost |
@@ -524,7 +593,7 @@ ignored. Explicit deployment overrides must use the `MVP_POLICY_*` namespace:
 | `QUOTE_PRICE_CHECK` | `false` | Validator reference-price sanity check (offline mock source, or `/v1/tokens` prices with Agent API adapter; there is no Binance/live oracle) |
 | `MVP_POLICY_USER_MAX_TRADE_USD`, `MVP_POLICY_USER_MAX_SLIPPAGE_BPS`, `MVP_POLICY_MAX_FEE_BPS`, `MVP_POLICY_FIREWALL_WARN_THRESHOLD`, `MVP_POLICY_FIREWALL_BLOCK_THRESHOLD` | profile values | explicit deployment overrides (win over the named profile; unprefixed legacy keys are ignored) |
 | `MVP_LOG_LEVEL` | `info` | structured JSON log level on stderr (`debug`/`info`/`warning`/`error`) |
-| `MVP_WEB_AUTH_TOKEN` | *(empty)* | bearer token for `/api/config` + `/api/run`; required when `web.py` binds off-loopback |
+| `MVP_WEB_AUTH_TOKEN` | *(empty)* | bearer token for `/api/config` + `/api/run`; required when `web.py` binds off-loopback. Forward the same server-side value to Next.js (never `NEXT_PUBLIC_*`) |
 
 `NEAR_INTENTS_AGENT_API_KEY`, `AGENT_ID` and any grant token are intentionally
 never printed; the adapter never reads or sends a grant token.
@@ -541,7 +610,12 @@ privacy-intents-mvp/
 │   ├── policies.json            # local policy-as-code profiles (strict / balanced / demo)
 │   └── agent_api_policy_mapping.json  # proposed Agent API Policy per profile (docs/tests only)
 ├── run_demo.py                  # CLI demo: trace + WARN diff + --policy/--export-audit/--agent-api
-├── web.py                       # zero-dependency local web UI (dry-run only)
+├── web.py                       # zero-dependency local web UI (dry-run only; --mock / --agent-api)
+├── scripts/start_prod.sh        # production launcher: web.py --agent-api + Next.js npm run start
+├── Dockerfile                   # backend + frontend build targets (no secrets baked in)
+├── docker-compose.yml           # backend + frontend + Caddy reverse proxy (.env mounted at runtime)
+├── deploy/Caddyfile             # reverse proxy template
+├── .dockerignore                # excludes .env and local artifacts from images
 ├── src/
 │   ├── config.py                # .env + profile loading (set_profile / policy_context / active_profile)
 │   ├── token_catalog.py         # shared BSC/network/token catalog + verified preflight assets
@@ -570,7 +644,7 @@ privacy-intents-mvp/
 │   ├── compare_models.py        # multi-model scoreboard → model_comparison.json
 │   ├── benchmark.py             # latency benchmark: mock default + opt-in live dry quotes
 │   └── report.json / model_comparison.json   # generated (redacted, dry-run labels)
-├── tests/                       # stdlib unittest suite (239 tests; incl. test_bsc_support.py + fixtures/agent_api)
+├── tests/                       # stdlib unittest suite (243 tests; incl. test_bsc_support.py + fixtures/agent_api)
 └── exports/
     └── sample_audit.md          # one committed sanitized sample bundle
 ```

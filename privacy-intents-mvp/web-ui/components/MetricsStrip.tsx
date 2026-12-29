@@ -15,7 +15,7 @@ const PROOF_ITEMS = [
   },
   {
     label: "unit tests",
-    value: "239",
+    value: "243",
     detail: "3 live-contract skipped",
     tone: "text-cyan-300",
   },

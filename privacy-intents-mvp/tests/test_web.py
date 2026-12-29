@@ -4,12 +4,16 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
+import subprocess
+import sys
 import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from src import config, telemetry
 from src.agent_api_adapter import AgentApiAdapter
@@ -18,8 +22,10 @@ from web import (
     WebApp,
     WebBusyError,
     WebTimeoutError,
+    build_web_adapter,
     is_loopback_host,
     make_server,
+    resolve_web_mode,
     validate_bind_security,
 )
 
@@ -101,6 +107,11 @@ class WebAppTests(unittest.TestCase):
             warn_action="sanitize",
         )
         self.assertEqual(payload["mode"]["execution"], "dry_run_only")
+        self.assertEqual(payload["mode"]["execution_mode"], "dry_run_only")
+        self.assertEqual(payload["mode"]["adapter_mode"], "mock")
+        self.assertEqual(payload["mode"]["mode_label"], "MOCK")
+        self.assertFalse(payload["mode"]["live_read_only"])
+        self.assertFalse(payload["mode"]["live_execution"])
         self.assertEqual(payload["final_status"], "submitted")
         text = json.dumps(payload)
         self.assertNotIn("alice@example.com", text)
@@ -367,6 +378,85 @@ class WebSecurityAndFailureHttpTests(unittest.TestCase):
             self.assertEqual((status, json.loads(body)["ready"]), (200, True))
         finally:
             stop_test_server(server, thread, mock_app)
+
+    def test_resolve_web_mode_precedence_and_fail_closed(self):
+        self.assertEqual(resolve_web_mode(env={}), "mock")
+        self.assertEqual(resolve_web_mode(agent_api=True, env={}), "live")
+        self.assertEqual(resolve_web_mode(env={"MVP_MODE": "live"}), "live")
+        self.assertEqual(resolve_web_mode(env={"MVP_MODE": " LIVE "}), "live")
+        self.assertEqual(resolve_web_mode(env={"MVP_MODE": "mock"}), "mock")
+        # Explicit --mock overrides MVP_MODE=live for deterministic CI runs.
+        self.assertEqual(resolve_web_mode(mock=True, env={"MVP_MODE": "live"}), "mock")
+        with self.assertRaises(ValueError):
+            resolve_web_mode(mock=True, agent_api=True, env={})
+        with self.assertRaises(ValueError):
+            resolve_web_mode(env={"MVP_MODE": "production"})
+        self.assertEqual(getattr(build_web_adapter("mock"), "mode", ""), "mock")
+        self.assertEqual(
+            getattr(build_web_adapter("live"), "mode", ""), "agent_api_dry_run"
+        )
+
+    def test_live_read_only_mode_info_and_config_are_honest_and_secret_free(self):
+        adapter = AgentApiAdapter(
+            api_key="test-secret-key-should-never-leak",
+            base_url="https://api.agentsonintents.com",
+            agent_id="agent-test-123",
+        )
+        app = WebApp(adapter=adapter)
+        try:
+            mode = app.mode_info()
+            self.assertEqual(mode["adapter"], "agent_api_dry_run")
+            self.assertEqual(mode["adapter_mode"], "agent_api_dry_run")
+            self.assertEqual(mode["execution"], "dry_run_only")
+            self.assertEqual(mode["execution_mode"], "dry_run_only")
+            self.assertEqual(mode["mode_label"], "LIVE READ-ONLY")
+            self.assertTrue(mode["live_read_only"])
+            self.assertFalse(mode["live_execution"])
+
+            cfg = app.config_payload()
+            self.assertEqual(cfg["mode"]["adapter_mode"], "agent_api_dry_run")
+            self.assertEqual(cfg["mode"]["execution_mode"], "dry_run_only")
+            self.assertEqual(cfg["mode"]["mode_label"], "LIVE READ-ONLY")
+            self.assertEqual(cfg["verification"]["adapter_mode"], "agent_api_dry_run")
+            self.assertEqual(cfg["verification"]["dry_quotes"], "dry_run_read_only")
+            self.assertFalse(cfg["verification"]["live_execution"])
+            dumped = json.dumps(cfg)
+            self.assertNotIn("test-secret-key-should-never-leak", dumped)
+            self.assertNotIn("agent-test-123", dumped)
+        finally:
+            app.close()
+
+    def test_live_mode_startup_fails_closed_without_credentials(self):
+        root = Path(__file__).resolve().parents[1]
+        env = dict(os.environ)
+        env["NEAR_INTENTS_AGENT_API_KEY"] = ""
+        env["AGENT_ID"] = ""
+        env["MVP_MODE"] = "live"
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        proc = subprocess.run(
+            [sys.executable, "web.py", "--agent-api"],
+            cwd=str(root),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("FAILED CLOSED", proc.stderr)
+        self.assertIn("api_key_missing", proc.stderr)
+        self.assertIn("agent_id_missing", proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+
+        conflict = subprocess.run(
+            [sys.executable, "web.py", "--mock", "--agent-api"],
+            cwd=str(root),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertEqual(conflict.returncode, 2)
+        self.assertIn("mutually exclusive", conflict.stderr)
 
     def test_optional_bearer_auth_and_rate_limit(self):
         app = WebApp(

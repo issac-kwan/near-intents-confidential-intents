@@ -1,0 +1,67 @@
+# Production-style deployment template: backend + frontend + reverse proxy.
+#
+#   1. cp .env.example .env   (fill NEAR_INTENTS_AGENT_API_KEY, AGENT_ID, and a
+#      strong MVP_WEB_AUTH_TOKEN — no grant token is needed for dry quotes)
+#   2. docker compose up --build
+#   3. Open http://127.0.0.1:${PROXY_PORT:-8080}
+#
+# .env is mounted read-only into the backend at runtime and is never copied
+# into any image (.dockerignore excludes all .env files). The frontend only
+# receives BACKEND_URL and MVP_WEB_AUTH_TOKEN for its server-side proxy; the
+# browser never sees the token or the Agent API key. Live swaps remain disabled.
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MVP_MODE: live
+      MVP_WEB_AUTH_TOKEN: ${MVP_WEB_AUTH_TOKEN:?set MVP_WEB_AUTH_TOKEN in .env (required off-loopback)}
+    volumes:
+      - ./.env:/app/.env:ro
+    expose:
+      - "8765"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:8765
+      # Server-side only: read by lib/backend.ts inside Route Handlers.
+      MVP_WEB_AUTH_TOKEN: ${MVP_WEB_AUTH_TOKEN:?set MVP_WEB_AUTH_TOKEN in .env (required off-loopback)}
+      BACKEND_TIMEOUT_MS: ${BACKEND_TIMEOUT_MS:-70000}
+    depends_on:
+      backend:
+        condition: service_healthy
+    expose:
+      - "3000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${PROXY_PORT:-8080}:8080"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - frontend
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

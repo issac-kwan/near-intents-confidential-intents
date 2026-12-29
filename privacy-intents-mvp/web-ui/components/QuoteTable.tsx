@@ -327,13 +327,19 @@ export function QuoteTable({
   const chainPair =
     chainPairLabel(plannerIntent?.from_chain, plannerIntent?.to_chain) ||
     chainPairLabel(validator.selected?.from_chain, validator.selected?.to_chain);
+  const modeAdapter = mode?.adapter_mode ?? mode?.adapter;
   const verification =
     validator.selected?.verification ??
     quotes[0]?.verification ??
-    (mode?.adapter === "agent_api_dry_run" ? "dry_run_read_only" : "mock");
+    (modeAdapter === "agent_api_dry_run" ? "dry_run_read_only" : "mock");
   const isReadOnlyLive =
-    verification === "dry_run_read_only" || mode?.adapter === "agent_api_dry_run";
-  const adapterMode = mode?.adapter ?? (isReadOnlyLive ? "agent_api_dry_run" : "mock");
+    verification === "dry_run_read_only" ||
+    modeAdapter === "agent_api_dry_run" ||
+    Boolean(modeAdapter?.startsWith("agent_api")) ||
+    mode?.live_read_only === true ||
+    mode?.mode_label === "LIVE READ-ONLY";
+  const adapterMode = modeAdapter ?? (isReadOnlyLive ? "agent_api_dry_run" : "mock");
+  const executionMode = mode?.execution_mode ?? mode?.execution ?? "dry_run_only";
 
   return (
     <section
@@ -523,6 +529,7 @@ export function QuoteTable({
                   ["route", submission.route],
                   ["verification", submission.verification ?? verification],
                   ["mode", submission.mode ?? adapterMode],
+                  ["execution_mode", executionMode],
                   ["dry_run", submission.dry_run],
                   ["live", submission.live],
                 ] as const

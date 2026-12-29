@@ -203,7 +203,7 @@ export function describeApiError(error: unknown): UiError {
     return {
       title: "Unauthorized",
       message:
-        "The backend rejected the server-side token. Set MVP_WEB_AUTH_TOKEN for the Next.js server to match the Python backend's auth token, then retry.",
+        "The backend rejected the server-side bearer token. Make sure the Next.js proxy and Python backend share the same server-side auth token, then retry.",
       status,
       code,
     };

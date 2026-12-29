@@ -43,7 +43,13 @@ def _load_dotenv(path: Path) -> None:
     """
     if not path.is_file():
         return
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        # A mounted .env may be unreadable by the container user; deployment
+        # env vars (e.g. Compose env_file) still provide the same values.
+        return
+    for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue

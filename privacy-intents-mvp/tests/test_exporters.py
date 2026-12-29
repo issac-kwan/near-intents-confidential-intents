@@ -7,9 +7,11 @@ import unittest
 from pathlib import Path
 
 from src import config, telemetry
+from src.agent_api_adapter import AgentApiAdapter
 from src.agents.firewall import sanitize_intent
 from src.exporters import export_audit
 from src.pipeline import run_pipeline
+from tests.test_agent_api_adapter import FakeTransport, dry_response
 
 
 class ExportTests(unittest.TestCase):
@@ -54,12 +56,34 @@ class ExportTests(unittest.TestCase):
             bundle = json.loads(content)
             self.assertEqual(telemetry.find_sensitive(content), [])
             self.assertEqual(bundle["profile"], "balanced_defi")
+            self.assertEqual(bundle["mode_label"], "MOCK")
             self.assertEqual(bundle["final_status"], result.final_status)
             self.assertIn("planner", bundle)
             self.assertIn("firewall", bundle)
             self.assertIn("diff", bundle)
             self.assertIsNotNone(bundle["validator"])
             self.assertIsNotNone(bundle["submission"])
+
+    def test_live_read_only_audit_labels_adapter_and_dry_run_mode(self):
+        transport = FakeTransport((200, dry_response()))
+        adapter = AgentApiAdapter(
+            api_key="audit-secret-key-never-exported",
+            base_url="https://api.agentsonintents.com",
+            agent_id="agent-audit-test",
+            transport=transport,
+            sleep=lambda _seconds: None,
+        )
+        result = run_pipeline("Swap 100 USDC to BNB privately", adapter=adapter)
+        with tempfile.TemporaryDirectory() as tmp:
+            content = export_audit(result, fmt="json", out_dir=tmp).read_text(encoding="utf-8")
+            bundle = json.loads(content)
+            self.assertEqual(bundle["adapter_mode"], "agent_api_dry_run")
+            self.assertEqual(bundle["mode_label"], "LIVE READ-ONLY")
+            self.assertEqual(bundle["execution_mode"], "dry_run_only")
+            self.assertNotIn("audit-secret-key-never-exported", content)
+            self.assertNotIn("agent-audit-test", content)
+        self.assertEqual(transport.calls[0]["body"].get("dry"), True)
+        self.assertEqual(transport.calls[0]["body"].get("confidential"), True)
 
     def test_exports_in_same_second_get_unique_paths(self):
         result = run_pipeline("Swap 100 USDC to BNB privately")
