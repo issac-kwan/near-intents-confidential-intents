@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Confidential Intents Guard",
+  title: "Confidential Intents Guard — Privacy Firewall for AI Wallets",
   description:
-    "Privacy-aware 3-agent intent console for NEAR Intents — Planner, Firewall and Validator with human-in-the-loop WARN review. Dry-run only.",
+    "Privacy firewall and sidecar for AI wallets on BNB Chain and NEAR Intents — Planner, Firewall and Validator with human-in-the-loop WARN review, redacted audit trails and a local Manifest V3 Chrome extension. Dry-run only.",
   robots: { index: false, follow: false },
 };
 

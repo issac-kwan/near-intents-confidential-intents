@@ -55,6 +55,7 @@ WORKDIR /app
 COPY --from=frontend-build --chown=node:node /app/package.json ./package.json
 COPY --from=frontend-build --chown=node:node /app/node_modules ./node_modules
 COPY --from=frontend-build --chown=node:node /app/.next ./.next
+COPY --from=frontend-build --chown=node:node /app/public ./public
 COPY --from=frontend-build --chown=node:node /app/next.config.ts ./next.config.ts
 
 USER node

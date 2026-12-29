@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Activity,
+  ArrowLeft,
   Check,
   Copy,
   Cpu,
@@ -120,21 +122,31 @@ export function TopBar({
       <div className="mx-auto w-full max-w-[1440px] px-4 lg:px-6">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 py-3">
           {/* Brand */}
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-cyan-400/25 bg-[linear-gradient(145deg,rgba(34,211,238,0.18),rgba(9,13,21,0.9)_55%,rgba(139,92,246,0.2))] shadow-[0_0_32px_rgba(34,211,238,0.14)]">
-              <ShieldCheck className="h-5 w-5 text-cyan-300" aria-hidden="true" />
-              <span
-                aria-hidden="true"
-                className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-[#05070c] bg-emerald-400"
-              />
-            </div>
-            <div className="min-w-0">
-              <h1 className="truncate text-[15px] font-semibold tracking-tight text-zinc-50 sm:text-base">
-                Confidential Intents Guard
-              </h1>
-              <p className="font-mono text-[10px] tracking-[0.08em] text-zinc-500 uppercase">
-                BNB Privacy Hackathon · NEAR Intents
-              </p>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Link
+              href="/"
+              title="Back to overview"
+              aria-label="Back to overview"
+              className="focus-ring inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.025] text-zinc-500 transition-colors hover:border-cyan-400/30 hover:text-cyan-200"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-cyan-400/25 bg-[linear-gradient(145deg,rgba(34,211,238,0.18),rgba(9,13,21,0.9)_55%,rgba(139,92,246,0.2))] shadow-[0_0_32px_rgba(34,211,238,0.14)]">
+                <ShieldCheck className="h-5 w-5 text-cyan-300" aria-hidden="true" />
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-[#05070c] bg-emerald-400"
+                />
+              </div>
+              <div className="min-w-0">
+                <h1 className="truncate text-[15px] font-semibold tracking-tight text-zinc-50 sm:text-base">
+                  Confidential Intents Guard
+                </h1>
+                <p className="font-mono text-[10px] tracking-[0.08em] text-zinc-500 uppercase">
+                  BNB Privacy Hackathon · NEAR Intents
+                </p>
+              </div>
             </div>
           </div>
 

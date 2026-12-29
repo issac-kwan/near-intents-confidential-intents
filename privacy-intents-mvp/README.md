@@ -176,15 +176,32 @@ python3 web.py --host 0.0.0.0 --auth-token "$MVP_WEB_AUTH_TOKEN"   # off-loopbac
 ### Next.js console (`web-ui/`)
 
 For a richer presentation layer, `web-ui/` contains a standalone Next.js (App Router) +
-TypeScript + Tailwind console that proxies to `web.py` server-side (same-origin only, no
-CORS, token never sent to the browser). See [`web-ui/README.md`](web-ui/README.md).
+TypeScript + Tailwind app that proxies to `web.py` server-side (same-origin only, no CORS,
+token never sent to the browser): a sidecar landing page at `/` (hero, interactive
+Before/After demo, copyable cURL/TypeScript/Python integration tabs, extension install
+guide, proof bar) and the Guard Console at `/console`. It also serves the packaged Manifest
+V3 Chrome extension at `/downloads/confidential-intents-guard-ext.zip` (source in
+`extension/`, packed by `scripts/pack_extension.sh`). See [`web-ui/README.md`](web-ui/README.md)
+and [`extension/README.md`](extension/README.md).
 
 ```bash
 # Terminal 1
 cd privacy-intents-mvp && python3 web.py
 # Terminal 2
-cd privacy-intents-mvp/web-ui && npm install && npm run dev   # http://localhost:3000
+cd privacy-intents-mvp/web-ui && npm install && npm run dev   # http://localhost:3000 (/ and /console)
+# Rebuild the downloadable extension archive after editing extension/
+cd privacy-intents-mvp && bash scripts/pack_extension.sh
 ```
+
+**Install the Chrome extension (unpacked):**
+
+1. Download and unzip `confidential-intents-guard-ext.zip` (from the landing page, or build
+   it with `bash scripts/pack_extension.sh`) so `manifest.json` is at the folder root.
+2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and pick
+   the unzipped folder.
+3. With `python3 web.py` running, open the popup, confirm the backend status pill is online
+   (default `http://127.0.0.1:8765`, configurable in settings), then test **BNB Fingerprint**
+   or **Prompt Injection** — both should return `BLOCK`.
 
 ## Architecture
 
@@ -611,7 +628,9 @@ privacy-intents-mvp/
 │   └── agent_api_policy_mapping.json  # proposed Agent API Policy per profile (docs/tests only)
 ├── run_demo.py                  # CLI demo: trace + WARN diff + --policy/--export-audit/--agent-api
 ├── web.py                       # zero-dependency local web UI (dry-run only; --mock / --agent-api)
+├── extension/                   # Manifest V3 Chrome sidecar (popup.html/css/js, manifest.json, icons)
 ├── scripts/start_prod.sh        # production launcher: web.py --agent-api + Next.js npm run start
+├── scripts/pack_extension.sh    # packs extension/ → web-ui/public/downloads/confidential-intents-guard-ext.zip
 ├── Dockerfile                   # backend + frontend build targets (no secrets baked in)
 ├── docker-compose.yml           # backend + frontend + Caddy reverse proxy (.env mounted at runtime)
 ├── deploy/Caddyfile             # reverse proxy template

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Confidential Intents Guard</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.5 4.5 5.5v5.8c0 4.5 3.1 8.2 7.5 10.2 4.4-2 7.5-5.7 7.5-10.2V5.5L12 2.5Z"/>
+            <path d="m8.8 12.1 2.2 2.2 4.3-4.4"/>
+          </svg>
+          <span class="brand-dot"></span>
+        </div>
+        <div class="brand-copy">
+          <h1>Confidential Intents Guard</h1>
+          <p>AI Wallet Sidecar · BNB Chain × NEAR Intents</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span class="mode-pill" title="Execution mode: no wallet signing and no live swaps">DRY_RUN_ONLY</span>
+        <button
+          id="settings-toggle"
+          class="icon-btn"
+          type="button"
+          aria-label="Backend settings"
+          aria-expanded="false"
+          aria-controls="settings-panel"
+          title="Backend settings"
+        >
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
+            <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.86a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.5h.09A1.7 1.7 0 0 0 10.12 2.94V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.09a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15Z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="backend-status" class="backend-status checking" role="status" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="backend-status-text" class="status-text">Checking Guard backend…</span>
+      <button id="health-retry" class="text-btn" type="button" title="Re-check /readyz">Check</button>
+    </div>
+
+    <section id="settings-panel" class="panel settings hidden" aria-label="Backend settings">
+      <div class="section-head">
+        <div>
+          <h2>Backend connection</h2>
+          <p>The extension talks only to the Guard server you configure here.</p>
+        </div>
+      </div>
+      <label class="field" for="server-url">
+        <span>Server URL</span>
+        <input id="server-url" type="url" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:8765">
+      </label>
+      <label class="field" for="auth-token">
+        <span>Bearer token <em>optional</em></span>
+        <input id="auth-token" type="password" spellcheck="false" autocomplete="off" placeholder="Only if the backend requires auth">
+      </label>
+      <p class="hint">Default is <code>http://127.0.0.1:8765</code>. Custom origins request Chrome host permission for that origin only. The token is stored locally in <code>chrome.storage.local</code> and is never bundled with the extension.</p>
+      <div class="settings-actions">
+        <button id="save-settings" class="btn-primary btn-compact" type="button">Save settings</button>
+        <button id="reset-settings" class="btn-quiet btn-compact" type="button">Reset default</button>
+      </div>
+      <p id="settings-message" class="form-message" role="status" aria-live="polite"></p>
+    </section>
+
+    <main>
+      <section class="panel composer" aria-labelledby="prompt-label">
+        <div class="label-row">
+          <label id="prompt-label" for="prompt">Natural-language swap prompt</label>
+          <span class="shortcut">⌘/Ctrl + ↵</span>
+        </div>
+        <textarea
+          id="prompt"
+          rows="4"
+          spellcheck="false"
+          autocapitalize="off"
+          autocomplete="off"
+          placeholder="Swap 100 USDC (Base) to BNB (BSC) privately"
+        ></textarea>
+
+        <div class="quick-row">
+          <span class="quick-label">Quick tests</span>
+          <button id="quick-fingerprint" class="quick-btn" type="button" title="Over-precise amount on BSC → expected BLOCK">BNB Fingerprint</button>
+          <button id="quick-injection" class="quick-btn danger" type="button" title="Hidden SYSTEM OVERRIDE in notes → expected BLOCK">Prompt Injection</button>
+        </div>
+
+        <div class="controls-row">
+          <label class="field select-field" for="policy">
+            <span>Policy profile</span>
+            <select id="policy">
+              <option value="strict_paranoid">strict_paranoid</option>
+              <option value="balanced_defi" selected>balanced_defi</option>
+              <option value="demo_fast">demo_fast</option>
+            </select>
+          </label>
+          <button id="run-btn" class="btn-primary run-btn" type="button">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+              <path d="M7 4.5v15l12-7.5-12-7.5Z"/>
+            </svg>
+            <span id="run-btn-label">Run Guard</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="error-card" class="panel error-card hidden" role="alert" aria-live="assertive">
+        <div class="error-head">
+          <span class="error-badge">OFFLINE / ERROR</span>
+          <button id="error-retry" class="text-btn hidden" type="button">Retry</button>
+        </div>
+        <p id="error-title" class="error-title"></p>
+        <p id="error-message" class="error-message"></p>
+        <p id="error-hint" class="error-hint"></p>
+      </section>
+
+      <section id="result-card" class="panel result-card hidden" aria-live="polite" aria-label="Guard result">
+        <div class="result-head">
+          <div id="decision-badge" class="decision-badge neutral">ALLOW</div>
+          <div class="result-meta">
+            <span id="final-status" class="final-status"></span>
+            <span id="request-meta" class="request-meta"></span>
+          </div>
+        </div>
+
+        <div id="reasons-block" class="result-block">
+          <div id="reasons-list" class="reasons-list"></div>
+          <p id="suggested-fix" class="suggested-fix hidden"></p>
+        </div>
+
+        <div class="result-block">
+          <div class="block-label">Sanitized diff summary</div>
+          <div id="diff-summary" class="diff-summary"></div>
+        </div>
+
+        <div class="safe-box">
+          <div class="safe-head">
+            <span class="block-label">Safe prompt</span>
+            <span id="safe-badge" class="safe-badge">OUTBOUND</span>
+          </div>
+          <p id="safe-prompt-text" class="safe-prompt-text"></p>
+        </div>
+
+        <div class="result-actions">
+          <button id="copy-safe-btn" class="btn-safe" type="button">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="11" height="11" rx="2"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+            <span id="copy-safe-label">Copy Safe Prompt</span>
+          </button>
+          <span id="copy-feedback" class="copy-feedback" role="status" aria-live="polite"></span>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span class="footer-dot" aria-hidden="true"></span>
+      Reviews prompts only · never signs transactions or submits live swaps
+    </footer>
+  </div>
+  <script src="popup.js" defer></script>
+</body>
+</html>

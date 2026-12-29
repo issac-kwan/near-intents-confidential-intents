@@ -4,7 +4,7 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 
 > **Two deliverables in this repo — which should I run?**
 >
-> - **Python MVP (primary evaluated demo / hackathon showcase):** [`privacy-intents-mvp/`](privacy-intents-mvp/README.md) — self-contained, stdlib-only 3-agent pipeline with a minimal stdlib web UI and a flagship dark-mode Next.js security console in [`privacy-intents-mvp/web-ui/`](privacy-intents-mvp/web-ui/README.md), first-class **BNB Chain / BSC** support, 101-case adversarial eval suite, per-category Firewall metrics, baseline gate, outbound privacy boundary, optional **read-only** real Agent API dry quotes, and a threat model. Runs with zero keys, zero network, and is **dry-run only** (no live execution or wallet signing). Start with `cd privacy-intents-mvp && python3 web.py` or `python3 run_demo.py`.
+> - **Python MVP (primary evaluated demo / hackathon showcase):** [`privacy-intents-mvp/`](privacy-intents-mvp/README.md) — self-contained, stdlib-only 3-agent pipeline with a minimal stdlib web UI, a dark sidecar landing page at `/`, a flagship Guard Console at `/console` in [`privacy-intents-mvp/web-ui/`](privacy-intents-mvp/web-ui/README.md), and a downloadable Manifest V3 Chrome extension (`privacy-intents-mvp/extension/` → `confidential-intents-guard-ext.zip`), first-class **BNB Chain / BSC** support, 101-case adversarial eval suite, per-category Firewall metrics, baseline gate, outbound privacy boundary, optional **read-only** real Agent API dry quotes, and a threat model. Runs with zero keys, zero network, and is **dry-run only** (no live execution or wallet signing). Start with `cd privacy-intents-mvp && python3 web.py` or `python3 run_demo.py`.
 > - **TypeScript Day 1–3 prototype (below):** the original live-onboarding/guard/dashboard code that uses the official SDK + owner signing. Its offline tests, evals and dashboard pass; live owner-account activation + `d1:create-agent`, the 1 USDC(Base) deposit and funded dry quotes completed on 2026-12-28, while the live swap has not been executed. It is kept as the production-path prototype, not required to run the Python MVP.
 >
 > Both parts clearly label mock/simulated components; never commit `.env`, keys or grant tokens.
@@ -76,6 +76,7 @@ python3 evals/boundary.py                        # 14/14
 python3 evals/check_redaction.py                 # redaction PASS
 python3 evals/gate.py                            # GATE: PASS
 python3 evals/fuzz.py
+bash scripts/pack_extension.sh                   # rebuild Chrome extension zip → web-ui/public/downloads/
 cd web-ui && npm run lint && npm run typecheck && npm run build
 ```
 
@@ -86,6 +87,48 @@ shows a prominent emerald/cyan `LIVE READ-ONLY` badge instead of `MOCK`, keeps
 `/readyz` returns `503` (missing credentials or unreachable backend). `NEAR_INTENTS_AGENT_API_KEY`,
 `AGENT_ID` and `MVP_WEB_AUTH_TOKEN` stay server-side and never appear in `NEXT_PUBLIC_*`,
 logs, audit bundles or client JS.
+
+### AI Wallet Sidecar: landing page, console & Chrome extension
+
+The Next.js app packages the Guard as a cohesive sidecar plugin:
+
+- **`/` — Landing page:** hero (“The Privacy Firewall for AI Wallets on BNB Chain & NEAR
+  Intents”), interactive **Before vs. After** demo (raw prompt vs. Guard-sanitized outbound
+  request with amount coarsened, notes stripped, PII redacted and `confidential: true`),
+  copyable **cURL / TypeScript / Python** drop-in integration tabs for `POST /api/run`, a
+  3-step extension install guide, and the verified proof bar (`101/101` evals · `14/14`
+  boundary · `243` tests · redaction `PASS` · `DRY_RUN_ONLY`).
+- **`/console` — Guard Console:** the existing Guard Console with a subtle back link to `/`.
+- **Chrome extension (Manifest V3):** source in `privacy-intents-mvp/extension/`, with
+  **BNB Fingerprint** and **Prompt Injection** quick tests, policy profiles
+  `strict_paranoid` / `balanced_defi` / `demo_fast`, `ALLOW` / `WARN` / `BLOCK` result
+  badge, sanitized diff summary and **Copy Safe Prompt**. Minimal permissions (`storage`
+  plus loopback host access; custom server origins are requested per-origin) and no secrets
+  bundled. It only reviews prompts — it never signs or submits swaps.
+
+```bash
+# Build the downloadable archive served at /downloads/confidential-intents-guard-ext.zip
+cd privacy-intents-mvp && bash scripts/pack_extension.sh
+
+# Run both pieces locally
+python3 web.py                                   # Terminal 1: backend at 127.0.0.1:8765
+cd web-ui && npm install && npm run dev          # Terminal 2: http://localhost:3000 (/ and /console)
+```
+
+**Install the extension unpacked:**
+
+1. Download **Download Chrome Extension (.zip)** from the landing page (or use
+   `privacy-intents-mvp/web-ui/public/downloads/confidential-intents-guard-ext.zip`) and
+   unzip it so `manifest.json` sits at the folder root.
+2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select
+   the unzipped folder.
+3. Point the popup at the running Guard backend (default `http://127.0.0.1:8765`, configurable
+   via the settings gear), confirm the status pill is online, then click **BNB Fingerprint**
+   or **Prompt Injection** to verify `BLOCK` is returned.
+
+See [`privacy-intents-mvp/web-ui/README.md`](privacy-intents-mvp/web-ui/README.md) and
+[`privacy-intents-mvp/extension/README.md`](privacy-intents-mvp/extension/README.md) for full
+details.
 
 ---
 

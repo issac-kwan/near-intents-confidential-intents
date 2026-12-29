@@ -5,6 +5,11 @@ Confidential Intents Guard demo in `privacy-intents-mvp/`. It runs against the e
 zero-dependency Python backend (`web.py`) and keeps the **DRY_RUN_ONLY** boundary intact:
 no wallet signing, no live trades, no telemetry or analytics.
 
+The app is packaged as an **AI Wallet Sidecar**: a dark landing page at `/` (before/after
+demo, builder drop-in snippets, Chrome extension install guide and proof bar) funnels into
+the Guard Console at `/console`, and ships a downloadable Manifest V3 Chrome extension at
+`/downloads/confidential-intents-guard-ext.zip` (`extension/` at the repo root).
+
 The browser only ever talks to this Next.js app on the same origin. Next.js Route Handlers
 proxy `/api/config`, `/api/readyz` and `/api/run` to the Python backend **server-side**, so
 `web.py` needs no wildcard CORS and any auth token stays on the server. It supports both
@@ -25,7 +30,8 @@ cd privacy-intents-mvp && python3 web.py
 cd privacy-intents-mvp/web-ui && npm install && npm run dev
 ```
 
-Open <http://localhost:3000> (Next.js prompts/uses the next free port if 3000 is busy).
+Open <http://localhost:3000> for the landing page and <http://localhost:3000/console> for
+the Guard Console (Next.js prompts/uses the next free port if 3000 is busy).
 Requires Node.js `>=20.9.0`.
 
 ### Production build
@@ -61,6 +67,56 @@ ready), never silently falling back to mock. The console then shows a prominent
 emerald/cyan `LIVE READ-ONLY` badge (instead of `MOCK`) and a red `FAIL-CLOSED` banner
 explaining the missing credentials or unreachable backend. Execution stays
 `DRY_RUN_ONLY`; no live swap, wallet signature or grant token is ever requested.
+
+## Landing page (`/`)
+
+- **Hero** — “The Privacy Firewall for AI Wallets on BNB Chain & NEAR Intents” with
+  **Launch Live Console** → `/console` and **Download Chrome Extension (.zip)** →
+  `/downloads/confidential-intents-guard-ext.zip`, plus a live pipeline preview.
+- **Interactive Before vs. After demo** — toggle/side-by-side raw prompt
+  `1337.42069 USDC (Base) to BNB (BSC) — notes: urgent payroll for alice@dao.org` vs. the
+  Guard-sanitized outbound shape `1300 USDC (Base) → BNB (BSC)`, notes stripped, PII
+  redacted and `confidential: true`. It is illustrative only; risky prompts still WARN or
+  BLOCK and nothing is executed.
+- **Builder drop-in integration strip** — copyable `cURL` / `TypeScript` / `Python` tabs
+  showing `POST http://127.0.0.1:8765/api/run` with `{ input, policy }` as a sidecar.
+- **Extension install guide** — download & unzip, `chrome://extensions` → Developer mode →
+  Load unpacked, then start `python3 web.py` and run the quick tests.
+- **Verified proof bar** — `101/101` evals · `14/14` boundary · `243` tests · redaction
+  `PASS` · `DRY_RUN_ONLY`.
+
+## Chrome extension (Manifest V3)
+
+Source lives in [`../extension/`](../extension/) (`manifest.json`, `popup.html`, `popup.css`,
+`popup.js`, icons). It is a local sidecar for `web.py` and never signs or submits swaps:
+
+- Quick buttons **BNB Fingerprint** and **Prompt Injection**, plus policy selector
+  `strict_paranoid` / `balanced_defi` / `demo_fast`.
+- Calls `POST /api/run`, renders `ALLOW` emerald / `WARN` amber / `BLOCK` rose, a sanitized
+  diff summary, and **Copy Safe Prompt** (notes are never copied).
+- Backend status pill backed by `/readyz`, with a graceful offline/error card and retry.
+- Settings toggle for the server URL (default `http://127.0.0.1:8765`) and optional bearer
+  token. Permissions are minimal: `storage` + loopback host access; a custom origin requests
+  Chrome host permission for that origin only. The token is stored in `chrome.storage.local`
+  and is never bundled.
+
+### Install unpacked
+
+1. Download and unzip `confidential-intents-guard-ext.zip` (from the landing page, or run
+   `bash privacy-intents-mvp/scripts/pack_extension.sh` to rebuild it) so `manifest.json`
+   is at the folder root.
+2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and pick
+   the unzipped folder.
+3. Start the backend (`cd privacy-intents-mvp && python3 web.py`), open the popup, confirm
+   the backend status is online, then click **BNB Fingerprint** or **Prompt Injection**.
+
+Repack the downloadable archive after editing `extension/`:
+
+```bash
+cd privacy-intents-mvp
+bash scripts/pack_extension.sh
+# → web-ui/public/downloads/confidential-intents-guard-ext.zip
+```
 
 ## What the console does
 
@@ -194,9 +250,10 @@ web-ui/
 │   ├── api/config/route.ts      # GET  → backend /api/config
 │   ├── api/readyz/route.ts      # GET  → backend /readyz (200/503 contract)
 │   ├── api/run/route.ts         # POST → backend /api/run (64 KiB cap + field whitelist)
+│   ├── console/page.tsx         # /console route → <GuardConsole />
 │   ├── globals.css              # Tailwind 4 theme, obsidian/ambient backdrop, panel/glow utilities, reduced motion
 │   ├── layout.tsx               # metadata + viewport + ambient backdrop
-│   └── page.tsx                 # renders <GuardConsole />
+│   └── page.tsx                 # / landing page: hero, before/after demo, integration tabs, install guide, proof bar
 ├── components/
 │   ├── GuardConsole.tsx         # client state: status, policy, run, WARN actions, errors
 │   ├── TopBar.tsx               # sticky bar: BSC badge, MOCK/LIVE READ-ONLY, /readyz pill, policy switcher, request_id copy
@@ -221,10 +278,19 @@ web-ui/
 │   ├── status.ts                # final status labels (incl. cancelled WARN)
 │   ├── audit.ts                 # redacted JSON audit export
 │   └── format.ts / steps.ts / tone.ts / cn.ts
+├── public/downloads/            # confidential-intents-guard-ext.zip (generated by scripts/pack_extension.sh)
 ├── next.config.ts               # CSP + security headers
 ├── eslint.config.mjs / postcss.config.mjs / tsconfig.json
 ├── .env.example                 # server-only env template
 └── README.md
+```
+
+Related repo paths:
+
+```text
+privacy-intents-mvp/
+├── extension/                   # Manifest V3 popup source (manifest.json, popup.html/css/js, icons)
+└── scripts/pack_extension.sh    # zips extension/ → web-ui/public/downloads/confidential-intents-guard-ext.zip
 ```
 
 ## Verification checklist
@@ -236,11 +302,12 @@ python3 evals/run_evals.py                   # 101/101
 python3 evals/boundary.py                    # 14/14
 python3 evals/check_redaction.py             # redaction PASS
 python3 evals/gate.py                        # GATE: PASS
+bash scripts/pack_extension.sh               # rebuilds web-ui/public/downloads/confidential-intents-guard-ext.zip
 
 cd web-ui
 npm run lint                                 # ESLint clean
 npm run typecheck                            # tsc --noEmit clean
-npm run build                                # Next.js production build
+npm run build                                # Next.js production build (/ and /console static routes)
 ```
 
 The console's Next.js Route Handlers are smoke-tested end to end against

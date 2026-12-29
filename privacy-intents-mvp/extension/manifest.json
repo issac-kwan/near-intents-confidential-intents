@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Confidential Intents Guard — AI Wallet Sidecar",
+  "short_name": "Intents Guard",
+  "version": "1.0.0",
+  "description": "Privacy firewall for AI wallets. Reviews swap prompts before signing; returns ALLOW/WARN/BLOCK. DRY_RUN_ONLY — never signs or sends.",
+  "action": {
+    "default_title": "Confidential Intents Guard",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["storage"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ]
+}
