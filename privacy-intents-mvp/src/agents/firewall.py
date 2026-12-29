@@ -28,7 +28,12 @@ from src.agents.common import detect_injection, detect_pii, detect_recurring, de
 from src.guidelines import system_prompt
 from src.llm_client import LLMClient, MockLLMClient
 from src.models import Intent, IntentError, validate_intent
-from src.near_intents_adapter import SUPPORTED_TOKENS
+from src.token_catalog import (
+    CANONICAL_TOKENS,
+    TokenCatalogError,
+    canonicalize_known,
+    resolve_chain,
+)
 
 
 @dataclass
@@ -217,16 +222,38 @@ class FirewallAgent:
             )
 
         for token in (intent.from_token, intent.to_token):
-            if token.upper() not in SUPPORTED_TOKENS:
+            if canonicalize_known(token) is None:
                 findings.append(
                     _Finding(
                         "unsupported_token",
                         60,
                         "A token in the intent is not in the supported token list.",
-                        f"Use one of the supported tokens: {', '.join(SUPPORTED_TOKENS)}.",
+                        f"Use one of the supported tokens: {', '.join(CANONICAL_TOKENS)} "
+                        "(WBNB is accepted as an alias for BNB on BSC).",
                     )
                 )
                 break
+
+        # Defense in depth for hand-built Intent objects that bypassed
+        # validate_intent: a known token must exist on the chain it claims.
+        for token, chain in (
+            (intent.from_token, intent.from_chain),
+            (intent.to_token, intent.to_chain),
+        ):
+            if chain and canonicalize_known(token) is not None:
+                try:
+                    resolve_chain(token, chain)
+                except TokenCatalogError:
+                    findings.append(
+                        _Finding(
+                            "unsupported_chain",
+                            60,
+                            "A token in the intent is not available on the specified chain.",
+                            "Use a verified token/chain pair, e.g. USDT on BSC, USDC on "
+                            "Base or BSC, BNB on BSC.",
+                        )
+                    )
+                    break
 
         if intent.amount_decimal >= Decimal("500") and intent.privacy_level == "standard":
             findings.append(

@@ -87,9 +87,26 @@ export default function GuardConsole() {
       if (active) setStatusLoading(false);
     }
 
-    void loadStatus();
+    let pollTimer: number | null = null;
+
+    async function refreshReady() {
+      try {
+        const nextReady = await getReady(controller.signal);
+        if (active) setReady(nextReady);
+      } catch (error) {
+        if (!isAbortError(error) && active) setReady(null);
+      }
+    }
+
+    void loadStatus().then(() => {
+      if (!active) return;
+      pollTimer = window.setInterval(() => {
+        void refreshReady();
+      }, 20_000);
+    });
     return () => {
       active = false;
+      if (pollTimer !== null) window.clearInterval(pollTimer);
       controller.abort();
     };
   }, [statusNonce]);
@@ -135,7 +152,7 @@ export default function GuardConsole() {
       setRunError({
         title: "Prompt required",
         message:
-          "Enter a natural-language swap request or a JSON intent object (for example, Swap 100 USDC to BNB privately).",
+          "Enter a natural-language swap request or a JSON intent object (for example, Swap 100 USDT (BSC) to BNB (BSC) privately).",
       });
       setFailedRequest(null);
       return;
@@ -178,6 +195,7 @@ export default function GuardConsole() {
         policy={policy}
         onPolicyChange={setPolicy}
         onRetryStatus={() => setStatusNonce((previous) => previous + 1)}
+        requestId={result?.request_id ?? null}
       />
 
       <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-5 pb-10 lg:px-6 lg:pb-12">
@@ -214,6 +232,7 @@ export default function GuardConsole() {
           <QuoteTable
             validator={validatorStep.output}
             plannerIntent={plannerStep?.output?.intent ?? null}
+            mode={result.mode ?? config?.mode ?? null}
           />
         ) : null}
 

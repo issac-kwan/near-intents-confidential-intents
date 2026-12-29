@@ -61,6 +61,8 @@ INTENT_FIELDS = (
     "max_slippage_bps",
     "deadline_sec",
     "notes",
+    "from_chain",
+    "to_chain",
 )
 
 

@@ -18,6 +18,8 @@ OUTBOUND_FIELDS = (
     "privacy_level",
     "max_slippage_bps",
     "deadline_sec",
+    "from_chain",
+    "to_chain",
 )
 
 

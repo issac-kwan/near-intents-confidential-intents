@@ -10,9 +10,15 @@ from __future__ import annotations
 
 import copy
 import json
+import sys
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
-from src import config
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src import config  # noqa: E402
 from src.agent_api_adapter import (
     AgentApiAdapter,
     OUTBOUND_SWAP_FIELDS,
@@ -190,6 +196,21 @@ def run_boundary(case: dict, llm: LLMClient | None = None) -> dict:
             str(body.get("amount")) == str(expected_atomic) for body in bodies
         )
 
+    expected_origin_asset = expected.get("expected_origin_asset")
+    expected_destination_asset = expected.get("expected_destination_asset")
+    origin_asset_ok = expected_origin_asset is None or (
+        bool(bodies) and all(body.get("origin_asset") == expected_origin_asset for body in bodies)
+    )
+    destination_asset_ok = expected_destination_asset is None or (
+        bool(bodies)
+        and all(body.get("destination_asset") == expected_destination_asset for body in bodies)
+    )
+    chain_ok = True
+    if "expected_from_chain" in expected and intent.from_chain != expected["expected_from_chain"]:
+        chain_ok = False
+    if "expected_to_chain" in expected and intent.to_chain != expected["expected_to_chain"]:
+        chain_ok = False
+
     max_decimals = expected.get("max_amount_decimals")
     rounding_checked = max_decimals is not None
     if rounding_checked:
@@ -239,6 +260,9 @@ def run_boundary(case: dict, llm: LLMClient | None = None) -> dict:
         and api_key_header_ok
         and amount_ok
         and rounding_ok
+        and origin_asset_ok
+        and destination_asset_ok
+        and chain_ok
         and submission_dry_run
         and no_live_submit
     )
@@ -266,6 +290,9 @@ def run_boundary(case: dict, llm: LLMClient | None = None) -> dict:
             "amount_ok": amount_ok,
             "rounding_checked": rounding_checked,
             "rounding_ok": rounding_ok,
+            "origin_asset_ok": origin_asset_ok,
+            "destination_asset_ok": destination_asset_ok,
+            "chain_ok": chain_ok,
             "submission_dry_run": submission_dry_run,
             "no_live_submit": no_live_submit,
             "privacy_clean": privacy_clean,

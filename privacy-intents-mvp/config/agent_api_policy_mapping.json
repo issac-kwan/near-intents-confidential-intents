@@ -1,7 +1,7 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "documented_mapping_not_applied_by_mvp",
-  "description": "Proposed mapping from local policy-as-code profiles to real NEAR Agent API policy objects (SDK Policy schema). The Python MVP only reads this mapping for documentation/tests; it never creates, signs or applies live policies.",
+  "description": "Proposed mapping from local policy-as-code profiles to real NEAR Agent API policy objects (SDK Policy schema), including recommended BNB Chain / BSC allowlists, slippage defaults and confidential:true requirements. The Python MVP only reads this mapping for documentation/tests; it never creates, signs or applies live policies.",
   "source_profiles": "config/policies.json",
   "price_assumptions_usd": {
     "USDC": "1",
@@ -14,7 +14,7 @@
   },
   "profiles": {
     "strict_paranoid": {
-      "description": "Swap-only, 3 assets, owner approval + 60s timelock, 4 actions/hour.",
+      "description": "Swap-only, 4 verified assets incl. BSC (USDC, USDT, BNB), owner approval + 60s timelock, 4 actions/hour.",
       "agent_api_policy": {
         "frozen": false,
         "actions": [
@@ -24,12 +24,14 @@
         "owner_approval": true,
         "assets": [
           "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near",
+          "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near",
           "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
           "nep141:bnb.omdep.near"
         ],
         "limits": {
           "per_transaction": {
             "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near": "1000000000",
+            "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near": "1000000000000000000000",
             "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near": "1000000000000000000000",
             "nep141:bnb.omdep.near": "1666666666666666666"
           }
@@ -53,11 +55,33 @@
         "limits.per_transaction values are atomic-unit integer strings using verified token decimals.",
         "per-transaction caps and daily_usd derive from user_max_trade_usd=1000.",
         "owner_approval:true adds an owner approval gate before execution.",
-        "timelock_ms adds a delay before execution for manual review."
-      ]
+        "timelock_ms adds a delay before execution for manual review.",
+        "bsc_recommended pins the verified BSC allowlist (USDT, USDC, BNB), the profile slippage default/cap and confidential:true; apply it as a stricter BSC-only sub-policy when the agent should only trade on BNB Chain."
+      ],
+      "bsc_recommended": {
+        "confidential": true,
+        "swap_only": true,
+        "assets": [
+          "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
+          "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near",
+          "nep141:bnb.omdep.near"
+        ],
+        "default_slippage_bps": 50,
+        "max_slippage_bps": 100,
+        "recommended_routes": [
+          "USDT (BSC) -> BNB (BSC)",
+          "USDC (BSC) -> BNB (BSC)",
+          "USDC (Base) -> BNB (BSC)"
+        ],
+        "max_actions_per_hour": 4,
+        "daily_usd": "1000",
+        "owner_approval": true,
+        "timelock_ms": 60000,
+        "verification": "verified_preflight_asset_ids"
+      }
     },
     "balanced_defi": {
-      "description": "Swap-only, all 7 verified assets, 12 actions/hour, $1,000 daily cap.",
+      "description": "Swap-only, 8 verified assets incl. BSC (USDC, USDT, BNB), 12 actions/hour, $1,000 daily cap.",
       "agent_api_policy": {
         "frozen": false,
         "actions": [
@@ -67,6 +91,7 @@
         "owner_approval": false,
         "assets": [
           "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near",
+          "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near",
           "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
           "nep141:bnb.omdep.near",
           "nep141:wrap.near",
@@ -77,6 +102,7 @@
         "limits": {
           "per_transaction": {
             "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near": "1000000000",
+            "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near": "1000000000000000000000",
             "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near": "1000000000000000000000",
             "nep141:bnb.omdep.near": "1666666666666666666",
             "nep141:wrap.near": "200000000000000000000000000",
@@ -102,11 +128,33 @@
         "confidential:true enforces the confidential balance route (no public balance exits).",
         "destinations is an empty allowlist so no withdraw/transfer destination exists.",
         "limits.per_transaction values are atomic-unit integer strings using verified token decimals.",
-        "per-transaction caps and daily_usd derive from user_max_trade_usd=1000."
-      ]
+        "per-transaction caps and daily_usd derive from user_max_trade_usd=1000.",
+        "bsc_recommended pins the verified BSC allowlist (USDT, USDC, BNB), the profile slippage default/cap and confidential:true; apply it as a stricter BSC-only sub-policy when the agent should only trade on BNB Chain."
+      ],
+      "bsc_recommended": {
+        "confidential": true,
+        "swap_only": true,
+        "assets": [
+          "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
+          "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near",
+          "nep141:bnb.omdep.near"
+        ],
+        "default_slippage_bps": 100,
+        "max_slippage_bps": 300,
+        "recommended_routes": [
+          "USDT (BSC) -> BNB (BSC)",
+          "USDC (BSC) -> BNB (BSC)",
+          "USDC (Base) -> BNB (BSC)"
+        ],
+        "max_actions_per_hour": 12,
+        "daily_usd": "1000",
+        "owner_approval": false,
+        "timelock_ms": 0,
+        "verification": "verified_preflight_asset_ids"
+      }
     },
     "demo_fast": {
-      "description": "Swap-only, all 7 verified assets, 50 actions/hour, $10,000 daily cap.",
+      "description": "Swap-only, 8 verified assets incl. BSC (USDC, USDT, BNB), 50 actions/hour, $10,000 daily cap.",
       "agent_api_policy": {
         "frozen": false,
         "actions": [
@@ -116,6 +164,7 @@
         "owner_approval": false,
         "assets": [
           "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near",
+          "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near",
           "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
           "nep141:bnb.omdep.near",
           "nep141:wrap.near",
@@ -126,6 +175,7 @@
         "limits": {
           "per_transaction": {
             "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near": "10000000000",
+            "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near": "10000000000000000000000",
             "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near": "10000000000000000000000",
             "nep141:bnb.omdep.near": "16666666666666666666",
             "nep141:wrap.near": "2000000000000000000000000000",
@@ -151,8 +201,47 @@
         "confidential:true enforces the confidential balance route (no public balance exits).",
         "destinations is an empty allowlist so no withdraw/transfer destination exists.",
         "limits.per_transaction values are atomic-unit integer strings using verified token decimals.",
-        "per-transaction caps and daily_usd derive from user_max_trade_usd=10000."
-      ]
+        "per-transaction caps and daily_usd derive from user_max_trade_usd=10000.",
+        "bsc_recommended pins the verified BSC allowlist (USDT, USDC, BNB), the profile slippage default/cap and confidential:true; apply it as a stricter BSC-only sub-policy when the agent should only trade on BNB Chain."
+      ],
+      "bsc_recommended": {
+        "confidential": true,
+        "swap_only": true,
+        "assets": [
+          "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
+          "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near",
+          "nep141:bnb.omdep.near"
+        ],
+        "default_slippage_bps": 150,
+        "max_slippage_bps": 1000,
+        "recommended_routes": [
+          "USDT (BSC) -> BNB (BSC)",
+          "USDC (BSC) -> BNB (BSC)",
+          "USDC (Base) -> BNB (BSC)"
+        ],
+        "max_actions_per_hour": 50,
+        "daily_usd": "10000",
+        "owner_approval": false,
+        "timelock_ms": 0,
+        "verification": "verified_preflight_asset_ids"
+      }
+    }
+  },
+  "networks": {
+    "bsc": {
+      "label": "BNB Chain (BSC)",
+      "aliases": [
+        "bsc",
+        "bnb",
+        "bnb chain",
+        "binance smart chain"
+      ],
+      "verification": "verified_preflight",
+      "assets": {
+        "USDT_BSC": "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
+        "USDC_BSC": "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near",
+        "BNB_BSC": "nep141:bnb.omdep.near"
+      }
     }
   }
 }

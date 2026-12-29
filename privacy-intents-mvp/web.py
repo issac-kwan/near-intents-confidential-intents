@@ -42,7 +42,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as Futur
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from src import config, observability, telemetry
+from src import config, observability, telemetry, token_catalog
 from src.agents.firewall import sanitize_intent
 from src.exporters import render_audit
 from src.llm_client import get_llm_client
@@ -64,6 +64,8 @@ INTENT_FIELDS = (
     "max_slippage_bps",
     "deadline_sec",
     "notes",
+    "from_chain",
+    "to_chain",
 )
 
 
@@ -210,17 +212,29 @@ class WebApp:
         }
 
     def config_payload(self) -> dict:
+        mode = self.mode_info()
         return {
             "profiles": [
                 {"name": name, "description": description}
                 for name, description in sorted(config.available_profiles().items())
             ],
             "default_profile": self.default_profile,
-            "mode": self.mode_info(),
+            "mode": mode,
             "limits": {
                 "max_workers": self.max_workers,
                 "request_deadline_sec": self.request_deadline_sec,
                 "auth_required": bool(self.auth_token),
+            },
+            # Public, secret-free catalog metadata for chain/pair badges. Mock
+            # prices are placeholders; BSC asset IDs are verified preflight
+            # assets; live execution is never enabled from this UI.
+            "catalog": token_catalog.catalog_payload(),
+            "verification": {
+                "adapter": mode["adapter"],
+                "mock_prices": "offline_placeholder_not_live",
+                "live_execution": False,
+                "assets": "verified_preflight",
+                "dry_quotes": "dry_run_only",
             },
         }
 
@@ -485,13 +499,13 @@ PAGE_HTML = """<!doctype html>
 <body>
 <header>
   <h1>Confidential Intents — 3-Agent Privacy MVP</h1>
-  <div class="sub">Planner → Firewall → Validator · zero-key deterministic mock by default · redacted trace &amp; audit</div>
+  <div class="sub">Planner → Firewall → Validator · BNB Chain / BSC supported · zero-key deterministic mock by default · redacted trace &amp; audit</div>
   <div id="mode-banner" role="status">Loading mode…</div>
 </header>
 <main>
   <section class="card">
     <label for="input">Swap request (natural language, or a JSON intent payload)</label>
-    <textarea id="input" spellcheck="false">Swap 100 USDC to BNB privately</textarea>
+    <textarea id="input" spellcheck="false">Swap 100 USDT (BSC) to BNB (BSC) privately</textarea>
     <div class="row">
       <div class="grow">
         <label for="policy">Policy profile</label>

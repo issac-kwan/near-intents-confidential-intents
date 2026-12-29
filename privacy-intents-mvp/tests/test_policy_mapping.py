@@ -53,7 +53,8 @@ class PolicyMappingTests(unittest.TestCase):
         self.assertEqual(fast["budget"]["daily_usd"], "10000")
         self.assertGreater(fast["max_actions_per_hour"], balanced["max_actions_per_hour"])
         self.assertEqual(strict["assets"], [
-            TOKEN_REGISTRY[sym]["asset_id"] for sym in ("USDC", "USDT", "BNB")
+            TOKEN_REGISTRY[sym]["asset_id"]
+            for sym in ("USDC", "USDC_BSC", "USDT", "BNB")
         ])
 
     def test_returned_policy_is_a_defensive_copy(self):

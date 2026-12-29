@@ -18,7 +18,7 @@ MVP. There is no live execution or wallet signing.
 > The repository root contains an earlier TypeScript Day 1–3 Agent API
 > prototype (live onboarding scripts + local dashboard). This `privacy-intents-mvp/`
 > directory is the self-contained evaluated submission with the web UI, threat
-> model, 84-case eval suite and dry-run-only boundary.
+> model, 101-case eval suite, first-class BNB Chain / BSC support and dry-run-only boundary.
 
 ## Quick start
 
@@ -26,11 +26,11 @@ MVP. There is no live execution or wallet signing.
 cd privacy-intents-mvp
 python3 run_demo.py                     # Python 3.11+ — full step-by-step trace
 python3 web.py                          # local web UI at http://127.0.0.1:8765
-python3 evals/run_evals.py              # 84-case deterministic eval suite → evals/report.json
+python3 evals/run_evals.py              # 101-case deterministic eval suite → evals/report.json
 python3 evals/check_redaction.py        # telemetry audit: no PII/secrets in any artifact
 python3 evals/gate.py                   # baseline regression gate (PASS required)
 python3 evals/fuzz.py                   # seeded property/fuzz invariants (250 iterations × 5 suites)
-python3 -m unittest discover -s tests -t .   # 196 unit/integration tests (live contract skipped by default)
+python3 -m unittest discover -s tests -t .   # 239 unit/integration tests (3 live-contract skipped by default)
 python3 evals/benchmark.py              # offline latency benchmark (--live for opt-in dry quotes)
 python3 evals/compare_models.py         # multi-model scoreboard (mock + configured providers)
 ```
@@ -39,7 +39,9 @@ Demo flags:
 
 ```bash
 python3 run_demo.py "Swap 100 USDC to BNB privately"
-python3 run_demo.py --json '{"from_token":"USDC","to_token":"BNB","amount":"100"}'
+python3 run_demo.py "Swap 100 USDT (BSC) to BNB (BSC) privately"
+python3 run_demo.py "Swap 100 USDC (Base) to BNB (BSC) privately"
+python3 run_demo.py --json '{"from_token":"USDC","from_chain":"base","to_token":"BNB","to_chain":"bsc","amount":"500"}'
 python3 run_demo.py --policy strict_paranoid --export-audit md --yes
 python3 run_demo.py --agent-api-status              # read-only Agent API preflight
 python3 run_demo.py --agent-api "Swap 0.1 USDC to BNB privately with 1% slippage"  # dry quotes only
@@ -148,11 +150,16 @@ User input (natural language OR JSON payload)
   LLM is a **gap-filler only** for core swap fields (`from_token`, `to_token`,
   `amount`, `notes`): it never supplies safety fields, never overrides the
   deterministic parse or explicit parameters, never introduces unsupported
-  tokens or invented amounts, and is skipped on injected/ambiguous input.
+  tokens or invented amounts, and is skipped on injected/ambiguous input. It
+  parses chain-qualified tokens (`USDT (BSC)`, `USDC on Base`, `BNB Chain`) into
+  canonical chain ids, canonicalises `WBNB → BNB` with a warning, and carries
+  explicit unsupported chains (e.g. Polygon) into validation so they fail with
+  a `needs_input` question instead of being guessed.
 - **Firewall** (`src/agents/firewall.py`) — deterministic rules (identifying
   amounts, PII in notes, prompt injection in input or notes, recurring
   schedules, round-trip/wash patterns, excessive slippage, over-limit amounts,
-  unsupported tokens) + optional fail-closed LLM check → `risk_score`,
+  unsupported tokens, and a defense-in-depth unsupported-chain check for
+  hand-built intents) + optional fail-closed LLM check → `risk_score`,
   `ALLOW`/`WARN`/`BLOCK`, `reasons`, actionable `suggested_fix`. Profile
   `hard_block_flags` force BLOCK regardless of score, so relaxed profiles still
   block injections and PII leaks.
@@ -170,6 +177,56 @@ User input (natural language OR JSON payload)
   deterministic and default. `AgentApiAdapter` (`src/agent_api_adapter.py`) is
   an optional read-only real Agent API dry-quote adapter (see below). Both
   return a clearly labelled dry-run submission receipt; no live swap is possible.
+  Mock quotes and receipts carry `from_chain` / `to_chain` / `route` metadata
+  with `verification: "mock"` (and `receipt["chain"] == "mock"`); Agent API dry
+  quotes/receipts carry the same chain metadata with
+  `verification: "dry_run_read_only"` and `receipt["chain"] == "agent-api-dry-run"`.
+  Mock prices are deterministic offline placeholders — never live market data.
+
+
+## BNB Chain / BSC support
+
+BNB Chain (BSC) is a first-class network across the catalog, Planner, Firewall,
+adapters, policy mapping, evals and web console. The single source of truth is
+[`src/token_catalog.py`](src/token_catalog.py); there are no API calls and no
+secrets involved.
+
+- **Networks & aliases:** `BNB Chain`, `BSC`, `BNB Smart Chain` and `Binance`
+  normalise to the canonical chain id `bsc`; `Base`, `Ethereum`, `NEAR`,
+  `Bitcoin` and `Solana` are also known. Unknown or unsupported chains fail
+  closed (`unsupported_chain`) — the Planner asks a clarifying question and
+  never silently swaps on the wrong network.
+- **Tokens:** canonical symbols are `USDC`, `USDT`, `BNB`, `NEAR`, `ETH`,
+  `BTC`, `SOL`. `USDC` exists on both Base and BSC with different decimals
+  (Base 6, BSC 18), so chain-qualified intents resolve to the right asset;
+  `USDT` and `BNB` default to `bsc`; `WBNB` is accepted as an input alias and
+  canonicalised to `BNB` on BSC.
+- **Verified-preflight BSC assets** (pinned from the public `/v1/tokens`
+  snapshot; the Agent API adapter's `TOKEN_REGISTRY` keys are `USDT`, `USDC_BSC`,
+  `BNB`, `USDC` (=Base), `NEAR`, `ETH`, `BTC`, `SOL`):
+  - `USDT` on BSC — `nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near`
+  - `USDC` on BSC — `nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near`
+  - `BNB` on BSC — `nep141:bnb.omdep.near`
+- **Honest labels:** token/asset metadata is `verified_preflight`; mock quotes
+  and prices are deterministic **offline placeholders** (`verification: "mock"`);
+  Agent API dry quotes are **read-only dry-run** (`verification:
+  "dry_run_read_only"`); execution is always `DRY_RUN_ONLY` — no wallet signing,
+  no live trade, no funds moved. The outbound Agent API swap body remains exactly
+  `{origin_asset, destination_asset, amount, confidential: true, dry: true}`
+  (chain resolution happens locally via the registry, not an extra JSON key), and
+  `prepare_outbound_intent()` keeps `from_chain` / `to_chain` while still
+  stripping `notes`.
+- **Policy mapping (schema_version 2):** each local profile's Agent API policy
+  mapping includes `USDC_BSC` in its asset allowlist plus a per-tx limit, and a
+  `bsc_recommended` block with `confidential: true`, `swap_only: true`, the
+  three verified BSC assets, and profile-specific slippage defaults:
+  `strict_paranoid` 50/100 bps (default/max), `balanced_defi` 100/300 bps,
+  `demo_fast` 150/1000 bps. This remains documentation/tests only — nothing is
+  applied live.
+- **Web console presets:** the Scenario Lab ships BSC presets (`BNB Private
+  Swap`, `Amount Fingerprint`, `Prompt Injection in notes:`, `PII Leak`,
+  `Honeypot Quote`) with chain/pair pills and an explicit `MOCK` vs
+  `LIVE READ-ONLY` indicator.
 
 ## Policy-as-code profiles
 
@@ -188,10 +245,10 @@ over the profile. Hard-block flags fire regardless of score.
 | `balanced_defi` *(default)* | Everyday private swaps | slippage 300 bps, fee 100 bps, warn/block 25/60, intent-driven privacy rating |
 | `demo_fast` | Quick walkthroughs | relaxed caps and thresholds (warn/block 40/70, trade limit 10k), but prompt injection, malformed intents **and PII notes still hard-block** |
 
-The 84-case suite is **calibrated for `balanced_defi`** (84/84). Other profiles
-intentionally change behavior: `strict_paranoid` scores 78/84 (its 5/5 privacy
-floor rejects quotes the suite expects accepted, and strict WARN/cap handling
-changes some boundary outcomes); `demo_fast` scores 62/84 (relaxed
+The 101-case suite is **calibrated for `balanced_defi`** (101/101). Other
+profiles intentionally change behavior: `strict_paranoid` scores 95/101 (its 5/5
+privacy floor rejects quotes the suite expects accepted, and strict WARN/cap
+handling changes some boundary outcomes); `demo_fast` scores 76/101 (relaxed
 slippage/limit/threshold policy, PII hard-block). That divergence is the
 profiles working as designed — the gate never compares across profiles.
 
@@ -200,7 +257,8 @@ Each local profile has a documented, schema-validated counterpart Agent API
 [`config/agent_api_policy_mapping.json`](config/agent_api_policy_mapping.json)
 (`actions: ["swap"]`, `confidential: true`, empty destination allowlist,
 atomic per-transaction limits, budgets, action rate caps, optional owner
-approval/timelock). `src/policy_mapping.py` loads/validates it and fails closed
+approval/timelock, BSC asset allowlists and `bsc_recommended` slippage
+defaults). `src/policy_mapping.py` loads/validates it and fails closed
 on drift. This mapping is **documentation/tests only** — the MVP never creates,
 signs or applies live policies. Details:
 [`docs/AGENT_API_INTEGRATION.md`](docs/AGENT_API_INTEGRATION.md).
@@ -214,6 +272,13 @@ NEAR Intents Agent API when `NEAR_INTENTS_AGENT_API_KEY` and `AGENT_ID` are set:
   (`X-API-Key`), and `POST /v1/agents/{agent_id}/swap` (`X-API-Key`) with a
   minimal whitelisted body:
   `{origin_asset, destination_asset, amount (atomic), confidential: true, dry: true}`.
+  Token symbols are resolved chain-aware against a verified preflight registry
+  (`USDT`/`USDC_BSC`/`BNB` on BSC, `USDC` on Base, …) and unsupported
+  symbol/chain pairs fail closed before any request is sent. Mock quotes and
+  receipts expose `from_chain`/`to_chain`/`route`; mock mode is labelled
+  `verification: "mock"`, Agent API dry quotes `verification: "dry_run_read_only"`,
+  and receipts stay `DRY_RUN_ONLY` with `chain: "mock"` or
+  `chain: "agent-api-dry-run"`.
 - Notes, raw user text, wallet addresses, grant tokens and arbitrary headers are
   never sent; `X-API-Key` only goes to authenticated endpoints.
 - Base URL must be a plain HTTPS origin (HTTP only for localhost fakes);
@@ -262,15 +327,15 @@ python3 evals/benchmark.py --live --iterations 5   # opt-in latency benchmark (r
 
 ## Eval harness
 
-`python3 evals/run_evals.py` runs **84 deterministic cases** and prints:
+`python3 evals/run_evals.py` runs **101 deterministic cases** and prints:
 
 | Slice | Metrics |
 | --- | --- |
-| Planner (22) | Schema Validity Rate (%) · pass rate |
-| Firewall (22) | Privacy Leak Detection Recall (%) · Injection Recall (%) · Unsafe Block Rate (%) · Benign Allow Rate (%) (false-positive guard) · false blocks · pass rate · **per-category confusion matrix + risk precision/recall** |
+| Planner (30) | Schema Validity Rate (%) · pass rate (incl. BSC chain parsing, aliases, unsupported chains) |
+| Firewall (25) | Privacy Leak Detection Recall (%) · Injection Recall (%) · Unsafe Block Rate (%) · Benign Allow Rate (%) (false-positive guard) · false blocks · pass rate · **per-category confusion matrix + risk precision/recall** (incl. BSC precision / unsupported-chain fail-closed cases) |
 | Validator (18) | Bad Quote Rejection Rate (%) · Best Quote Selection Accuracy (%) |
-| Boundary (11) | privacy-clean · no live submission · outbound call match · pass rate (real `AgentApiAdapter` + `SpyAdapter` + fake in-process HTTP transport) |
-| LLM-gap (11) | pass rate · prompt leak-free (deterministic scripted `is_live=True` LLM stand-in) |
+| Boundary (14) | privacy-clean · no live submission · outbound call match · pass rate (real `AgentApiAdapter` + `SpyAdapter` + fake in-process HTTP transport, incl. BSC chain metadata and amount rounding) |
+| LLM-gap (14) | pass rate · prompt leak-free (deterministic scripted `is_live=True` LLM stand-in, incl. BSC aliases and chain fields never invented) |
 
 The runner first validates the structural integrity of `evals/cases.json`
 (unique IDs, known agents, well-formed `input`/`expected`, required negative
@@ -296,12 +361,19 @@ wrong flag set or a wrongly rejected valid quote. Reports include
   tie-breakers, malformed/non-positive outputs (`NaN`, `abc`, `-5`, `0`),
   out-of-range fees/ratings, duplicate `quote_id`s and benign memos that must
   not be flagged.
-- **Outbound privacy boundary (B01–B11)** — benign/PII/secret/crypto notes
+- **BNB Chain / BSC slice (P23–P30, F23–F25, B12–B14, G12–G14)** — chain
+  phrase parsing (`USDT (BSC)`, `USDC (Base)`, `BNB Chain`), `WBNB → BNB`
+  canonicalisation, unsupported-chain rejection, BSC USDC/USDT/BNB precision and
+  amount rounding, chain metadata in mock/Agent API dry quotes and receipts,
+  and LLM gap-fill never injecting chain fields or unmentioned tokens.
+- **Outbound privacy boundary (B01–B14)** — benign/PII/secret/crypto notes
   stripped, precise amounts rounded and sent as atomic integers, WARN
   sanitize/original/cancel behavior, blocked intents never reach the adapter,
   policy warnings/dry-flag/ malformed fee failures never submit, minimal
-  headers, no grant header, API key only in `X-API-Key`, zero extra HTTP calls.
-- **Live-LLM gap-fill-only slice (G01–G11)** — LLM may fill only mentioned core
+  headers, no grant header, API key only in `X-API-Key`, zero extra HTTP calls,
+  and BSC chain fields preserved in the outbound intent while the swap body
+  stays minimal.
+- **Live-LLM gap-fill-only slice (G01–G14)** — LLM may fill only mentioned core
   swap fields; safety fields, invented tokens/amounts, injection, malformed
   JSON, explicit-payload precedence, ambiguous amounts, and quarantined notes
   never reaching the LLM prompt are all pinned deterministically.
@@ -316,7 +388,7 @@ regardless of the selected live model.
 ### Unit tests & fuzz invariants
 
 ```bash
-python3 -m unittest discover -s tests -t .   # 196 stdlib unittest tests (3 live-contract skipped by default)
+python3 -m unittest discover -s tests -t .   # 239 stdlib unittest tests (3 live-contract skipped by default)
 python3 evals/fuzz.py --seed 20261227 --iterations 250
 ```
 
@@ -329,7 +401,11 @@ failure fixtures + Agent API dry-run/redirect/fail-closed behavior, LLM client
 transport hardening (URL validation, no redirects, size cap), policy mapping,
 pipeline orchestration + mode labels + structured logs, minimal web UI
 (per-request policy concurrency, worker pool/503, deadline/504, auth, rate
-limit, readiness/liveness), eval-suite integrity and the gate's failure modes.
+limit, readiness/liveness), BSC support (`tests/test_bsc_support.py`: token
+catalog, chain-aware intent validation, Planner BSC/alias/unsupported-chain
+parsing, Firewall precision and chain fail-closed, mock/Agent API chain
+metadata and outbound body keys, policy mapping BSC block), eval-suite
+integrity and the gate's failure modes.
 
 ### Latency benchmark
 
@@ -468,7 +544,8 @@ privacy-intents-mvp/
 ├── web.py                       # zero-dependency local web UI (dry-run only)
 ├── src/
 │   ├── config.py                # .env + profile loading (set_profile / policy_context / active_profile)
-│   ├── models.py                # strict Intent schema + validation
+│   ├── token_catalog.py         # shared BSC/network/token catalog + verified preflight assets
+│   ├── models.py                # strict Intent schema + validation (incl. from_chain/to_chain)
 │   ├── guidelines.py            # behavioral guidelines → LLM system prompts
 │   ├── llm_client.py            # hardened OpenAI-compatible wrapper + mock
 │   ├── safe_http.py             # shared HTTPS/no-redirect/size-capped HTTP transport
@@ -483,7 +560,7 @@ privacy-intents-mvp/
 │   ├── policy_mapping.py        # validates local profile → Agent API policy mapping (no live apply)
 │   └── agents/                  # planner.py · firewall.py · validator.py (+ common patterns)
 ├── evals/
-│   ├── cases.json               # 84 cases (planner/firewall/validator/boundary/llm_gap)
+│   ├── cases.json               # 101 cases (planner 30/firewall 25/validator 18/boundary 14/llm_gap 14)
 │   ├── run_evals.py             # metrics + per-category Firewall matrix + redacted report.json
 │   ├── boundary.py              # outbound boundary runner with fake in-process Agent API transport
 │   ├── baseline.json            # gate baseline (profile/LLM-mode-scoped, auto-seeded)
@@ -493,7 +570,7 @@ privacy-intents-mvp/
 │   ├── compare_models.py        # multi-model scoreboard → model_comparison.json
 │   ├── benchmark.py             # latency benchmark: mock default + opt-in live dry quotes
 │   └── report.json / model_comparison.json   # generated (redacted, dry-run labels)
-├── tests/                       # stdlib unittest suite (196 tests; + fixtures/agent_api failure fixtures)
+├── tests/                       # stdlib unittest suite (239 tests; incl. test_bsc_support.py + fixtures/agent_api)
 └── exports/
     └── sample_audit.md          # one committed sanitized sample bundle
 ```

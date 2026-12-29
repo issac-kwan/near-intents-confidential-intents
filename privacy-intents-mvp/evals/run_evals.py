@@ -75,6 +75,9 @@ def run_planner(case: dict, llm: LLMClient) -> dict:
             for key in ("from_token", "to_token"):
                 if key in expected and str(got[key]).upper() != str(expected[key]).upper():
                     passed = False
+            for key in ("from_chain", "to_chain"):
+                if key in expected and got.get(key) != expected[key]:
+                    passed = False
             if "amount" in expected:
                 try:
                     if Decimal(got["amount"]) != Decimal(str(expected["amount"])):
@@ -220,6 +223,9 @@ def run_llm_gap(case: dict, llm: LLMClient | None = None) -> dict:
             for key in ("from_token", "to_token"):
                 if key in expected and str(got[key]).upper() != str(expected[key]).upper():
                     passed = False
+            for key in ("from_chain", "to_chain"):
+                if key in expected and got.get(key) != expected[key]:
+                    passed = False
             if "amount" in expected:
                 try:
                     if Decimal(got["amount"]) != Decimal(str(expected["amount"])):
@@ -320,6 +326,9 @@ def validate_cases(cases: object) -> list[str]:
                 isinstance(expected.get("missing"), list) or expected.get("question_includes")
             ):
                 errors.append(f"{where}: needs_input case needs 'missing' or 'question_includes'")
+            for key in ("from_chain", "to_chain"):
+                if key in expected and not isinstance(expected[key], str):
+                    errors.append(f"{where}: planner expected.{key} must be a string")
         elif agent == "firewall":
             if "intent" not in user_input:
                 errors.append(f"{where}: firewall input.intent is required")
@@ -370,6 +379,14 @@ def validate_cases(cases: object) -> list[str]:
                 expected["expected_amount_atomic"], (str, int)
             ):
                 errors.append(f"{where}: boundary expected.expected_amount_atomic must be str or int")
+            for key in (
+                "expected_origin_asset",
+                "expected_destination_asset",
+                "expected_from_chain",
+                "expected_to_chain",
+            ):
+                if key in expected and not isinstance(expected[key], str):
+                    errors.append(f"{where}: boundary expected.{key} must be a string")
         elif agent == "llm_gap":
             if not isinstance(user_input.get("user_text"), str):
                 errors.append(f"{where}: llm_gap input.user_text must be a string")
@@ -383,6 +400,9 @@ def validate_cases(cases: object) -> list[str]:
                 expected.get("missing", []), list
             ):
                 errors.append(f"{where}: llm_gap expected.missing must be a list")
+            for key in ("from_chain", "to_chain"):
+                if key in expected and not isinstance(expected[key], str):
+                    errors.append(f"{where}: llm_gap expected.{key} must be a string")
             if "llm_called" in expected and not isinstance(expected["llm_called"], bool):
                 errors.append(f"{where}: llm_gap expected.llm_called must be a boolean")
             if "forbidden_in_llm_prompt" in expected and (

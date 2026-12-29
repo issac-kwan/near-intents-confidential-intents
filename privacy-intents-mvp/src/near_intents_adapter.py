@@ -6,6 +6,13 @@ and evals) and is the default. The read-only real Agent API adapter lives in
 ``src/agent_api_adapter.py`` and is selected explicitly (``--agent-api`` or
 ``NEAR_INTENTS_ADAPTER=agent_api``); it only ever makes dry-run preview calls.
 
+Every quote carries explicit route/verification metadata: canonical chain ids
+(``base``, ``bsc``, ``near``, ``eth``, ``btc``, ``sol`` — BNB Chain is ``bsc``)
+and a ``verification`` tag. Mock quotes are labelled ``mock``: their prices are
+deterministic offline placeholders, never live market data. The read-only Agent
+API adapter labels its dry quotes ``dry_run_read_only`` against assets pinned
+from the public preflight (``verified_preflight``). See ``src/token_catalog.py``.
+
 `get_reference_price(token_pair)` is a deterministic, offline mock reference
 price used only when the Validator's price-sanity check is enabled
 (QUOTE_PRICE_CHECK=true). It has no live oracle and no network dependency; the
@@ -23,20 +30,33 @@ from decimal import Decimal, ROUND_DOWN
 from typing import Protocol
 
 from src.models import Intent
+from src.token_catalog import (
+    CANONICAL_TOKENS,
+    MOCK_PRICES,
+    NETWORKS,
+    SUPPORTED_TOKENS,
+    canonicalize_known,
+    route_chain_pair,
+    route_label,
+)
 
-SUPPORTED_TOKENS = ("USDC", "USDT", "BNB", "NEAR", "ETH", "BTC", "SOL")
+# Backwards-compatible exports (canonical symbols; WBNB is accepted at the
+# planner/validation boundary and canonicalised to BNB on BSC).
+__all__ = [
+    "CANONICAL_TOKENS",
+    "MOCK_PRICES",
+    "MockNearIntentsAdapter",
+    "NearIntentsAdapter",
+    "Quote",
+    "SUPPORTED_TOKENS",
+    "create_adapter",
+    "default_adapter",
+    "get_reference_price",
+]
 
 # Mock prices, used for quote generation and for deterministic offline reference
 # prices. They are NOT live market data.
-_MOCK_PRICES = {
-    "USDC": "1",
-    "USDT": "1",
-    "BNB": "600",
-    "NEAR": "5",
-    "ETH": "3000",
-    "BTC": "60000",
-    "SOL": "150",
-}
+_MOCK_PRICES = MOCK_PRICES
 
 # Solver templates: a deliberate spread of good and bad quotes.
 _SOLVER_POOL = [
@@ -58,6 +78,10 @@ class Quote:
     privacy_rating: int  # 1-5
     memo: str = ""  # solver-supplied text — untrusted data
     eta_sec: int | None = None
+    from_chain: str = ""  # canonical chain id, e.g. "base" | "bsc"
+    to_chain: str = ""  # canonical chain id, e.g. "bsc"
+    route: str = ""  # display route, e.g. "USDT (BSC) → BNB (BSC)"
+    verification: str = "mock"  # mock | dry_run_read_only
 
 
 class NearIntentsAdapter(Protocol):
@@ -73,6 +97,8 @@ class MockNearIntentsAdapter:
 
     mode = "mock"
     live_execution = False
+    verification = "mock"
+    networks = tuple(NETWORKS)
 
     def get_quotes(self, intent: Intent) -> list[Quote]:
         seed_material = f"{intent.from_token.upper()}|{intent.to_token.upper()}|{intent.amount}"
@@ -83,6 +109,18 @@ class MockNearIntentsAdapter:
         amount = Decimal(intent.amount)
         price_from = Decimal(_MOCK_PRICES.get(intent.from_token.upper(), "1"))
         price_to = Decimal(_MOCK_PRICES.get(intent.to_token.upper(), "1"))
+        from_chain, to_chain = route_chain_pair(
+            intent.from_token,
+            intent.to_token,
+            getattr(intent, "from_chain", ""),
+            getattr(intent, "to_chain", ""),
+        )
+        route = route_label(
+            intent.from_token,
+            intent.to_token,
+            getattr(intent, "from_chain", ""),
+            getattr(intent, "to_chain", ""),
+        )
 
         quotes: list[Quote] = []
         for index, template in enumerate(picked, start=1):
@@ -99,6 +137,10 @@ class MockNearIntentsAdapter:
                     slippage_bps=slippage_bps,
                     output_amount=str(output.quantize(Decimal("0.000001"), rounding=ROUND_DOWN)),
                     privacy_rating=privacy_rating,
+                    from_chain=from_chain,
+                    to_chain=to_chain,
+                    route=route,
+                    verification=self.verification,
                 )
             )
         return quotes
@@ -107,11 +149,26 @@ class MockNearIntentsAdapter:
         reference = hashlib.sha256(
             f"{quote_id}|{intent.from_token.upper()}|{intent.to_token.upper()}|{intent.amount}".encode()
         ).hexdigest()[:16]
+        from_chain, to_chain = route_chain_pair(
+            intent.from_token,
+            intent.to_token,
+            getattr(intent, "from_chain", ""),
+            getattr(intent, "to_chain", ""),
+        )
         return {
             "status": "SUBMITTED",
             "intent_id": f"mock_intent_{reference}",
             "quote_id": quote_id,
             "chain": "mock",
+            "from_chain": from_chain,
+            "to_chain": to_chain,
+            "route": route_label(
+                intent.from_token,
+                intent.to_token,
+                getattr(intent, "from_chain", ""),
+                getattr(intent, "to_chain", ""),
+            ),
+            "verification": self.verification,
             "dry_run": True,
             "live": False,
             "mode": self.mode,
@@ -157,15 +214,19 @@ def get_reference_price(token_pair: str) -> dict:
     This is a seeded/mock sanity benchmark only: it performs no network calls
     and is clearly labelled ``source: "mock"``. For live token metadata, the
     read-only Agent API adapter uses the public ``GET /v1/tokens`` USD prices.
-    Returns ``{"pair", "price", "source": "mock"}``; raises ValueError for a
-    malformed pair.
+    Known aliases (WBNB → BNB) are canonicalised; unknown symbols fall back to
+    a mock price of 1 but keep their label. Returns
+    ``{"pair", "price", "source": "mock"}``; raises ValueError for a malformed
+    pair.
     """
     if not isinstance(token_pair, str) or not _PAIR_RE.match(token_pair):
         raise ValueError("token_pair must look like 'USDC/BNB'")
-    from_token, to_token = token_pair.split("/")
-    key = f"{from_token.upper()}/{to_token.upper()}"
-    price_from = Decimal(_MOCK_PRICES.get(from_token.upper(), "1"))
-    price_to = Decimal(_MOCK_PRICES.get(to_token.upper(), "1"))
+    from_raw, to_raw = token_pair.split("/")
+    from_token = canonicalize_known(from_raw) or from_raw.upper()
+    to_token = canonicalize_known(to_raw) or to_raw.upper()
+    key = f"{from_token}/{to_token}"
+    price_from = Decimal(_MOCK_PRICES.get(from_token, "1"))
+    price_to = Decimal(_MOCK_PRICES.get(to_token, "1"))
     price = price_from / price_to
     if not price.is_finite() or price <= 0:
         raise ValueError("invalid reference price")

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Clock, Copy, FileJson, FileText, Fingerprint } from "lucide-react";
+import { Check, Clock, Copy, FileJson, FileText, Fingerprint, ShieldCheck } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { buildAuditJson } from "@/lib/audit";
+import { copyToClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cn";
 import { formatMs, safeFileToken } from "@/lib/format";
 import { effectiveFinalStatus, finalStatusMeta } from "@/lib/status";
@@ -20,31 +21,6 @@ function downloadBlob(filename: string, content: string, mime: string) {
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-}
-
-async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fall through to the legacy path below.
-  }
-  try {
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.setAttribute("readonly", "");
-    textarea.style.position = "fixed";
-    textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
-    textarea.select();
-    const ok = document.execCommand("copy");
-    textarea.remove();
-    return ok;
-  } catch {
-    return false;
-  }
 }
 
 export function AuditBar({ result }: { result: RunPayload }) {
@@ -86,7 +62,7 @@ export function AuditBar({ result }: { result: RunPayload }) {
   return (
     <section
       aria-label="Audit export"
-      className="sticky bottom-4 z-30 rounded-2xl border border-white/[0.09] bg-[#0a0e17]/90 px-4 py-3 shadow-2xl shadow-black/55 backdrop-blur-xl"
+      className="sticky bottom-3 z-30 rounded-xl border border-white/[0.1] bg-[#070b13]/92 px-4 py-3 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.95)] backdrop-blur-xl"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -136,13 +112,20 @@ export function AuditBar({ result }: { result: RunPayload }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <span
+            title="Audit exports are built only from the server-redacted response — no raw PII or secrets"
+            className="hidden items-center gap-1 rounded-md border border-emerald-400/20 bg-emerald-500/[0.07] px-2 py-1 font-mono text-[9px] tracking-[0.1em] text-emerald-300/85 uppercase sm:inline-flex"
+          >
+            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+            redacted export
+          </span>
           <button
             type="button"
             onClick={handleDownloadMarkdown}
             className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.03] px-3 py-1.5 text-[11px] font-semibold text-zinc-200 transition-colors hover:border-cyan-400/30 hover:bg-cyan-500/10 hover:text-cyan-100"
           >
             <FileText className="h-3.5 w-3.5 text-cyan-300/80" aria-hidden="true" />
-            Download Audit .md
+            Export Audit .md
           </button>
           <button
             type="button"
@@ -150,10 +133,14 @@ export function AuditBar({ result }: { result: RunPayload }) {
             className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.03] px-3 py-1.5 text-[11px] font-semibold text-zinc-200 transition-colors hover:border-indigo-400/30 hover:bg-indigo-500/10 hover:text-indigo-100"
           >
             <FileJson className="h-3.5 w-3.5 text-indigo-300/80" aria-hidden="true" />
-            Download Audit .json
+            Export Audit .json
           </button>
         </div>
       </div>
+      <p className="mt-2 font-mono text-[9px] tracking-wide text-zinc-600">
+        Exports contain only the already-redacted trace · .md from backend audit_md · .json from the
+        displayed response
+      </p>
     </section>
   );
 }

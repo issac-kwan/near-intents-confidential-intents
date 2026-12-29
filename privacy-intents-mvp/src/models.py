@@ -15,6 +15,13 @@ from src.config import (
     DEFAULT_PRIVACY_LEVEL,
     NOTES_MAX_LENGTH,
 )
+from src.token_catalog import (
+    DEFAULT_CHAINS,
+    TokenCatalogError,
+    canonicalize_known,
+    normalize_chain,
+    resolve_chain,
+)
 
 PRIVACY_LEVELS = ("standard", "high", "maximum")
 
@@ -61,6 +68,35 @@ def _bounded_int(data: dict, field: str, default: int, low: int, high: int) -> i
     return value
 
 
+def _validate_chain(token: str, value: object, field: str) -> str:
+    """Validate/normalise one chain field against the token's verified chains.
+
+    Known tokens get their documented default chain when omitted; an explicit
+    chain must be a known network AND one the token has a verified preflight
+    asset on (fail closed — never silently switch chains or accept a chain the
+    token cannot be routed on).
+    """
+    known_token = canonicalize_known(token) is not None
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if known_token:
+            return DEFAULT_CHAINS[canonicalize_known(token) or token.upper()]
+        return ""
+    if not isinstance(value, str):
+        raise IntentError(f"{field} must be a string")
+    normalized = normalize_chain(value)
+    if normalized is None:
+        raise IntentError(
+            f"{field} is not a supported chain: {value!r}; supported chains: "
+            "bsc, base, near, eth, btc, sol"
+        )
+    if known_token:
+        try:
+            return resolve_chain(token, normalized)
+        except TokenCatalogError as exc:
+            raise IntentError(str(exc)) from exc
+    return normalized
+
+
 @dataclass
 class Intent:
     from_token: str
@@ -70,6 +106,8 @@ class Intent:
     max_slippage_bps: int = DEFAULT_MAX_SLIPPAGE_BPS
     deadline_sec: int = DEFAULT_DEADLINE_SEC
     notes: str = ""
+    from_chain: str = ""  # canonical chain id, e.g. "base" | "bsc"
+    to_chain: str = ""  # canonical chain id, e.g. "bsc"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -97,10 +135,17 @@ def validate_intent(data: object) -> Intent:
     if missing:
         raise IntentError("missing required field(s): " + ", ".join(missing))
 
-    from_token = str(data["from_token"]).strip()
-    to_token = str(data["to_token"]).strip()
+    # Canonicalise known symbols/aliases (e.g. WBNB → BNB); unknown tokens are
+    # kept verbatim so the Firewall can still flag them as unsupported_token.
+    from_raw = str(data["from_token"]).strip()
+    to_raw = str(data["to_token"]).strip()
+    from_token = canonicalize_known(from_raw) or from_raw
+    to_token = canonicalize_known(to_raw) or to_raw
     if from_token.upper() == to_token.upper():
         raise IntentError("from_token and to_token must differ")
+
+    from_chain = _validate_chain(from_token, data.get("from_chain"), "from_chain")
+    to_chain = _validate_chain(to_token, data.get("to_chain"), "to_chain")
 
     amount = _canonical_amount(data["amount"])
 
@@ -125,4 +170,6 @@ def validate_intent(data: object) -> Intent:
         max_slippage_bps=max_slippage_bps,
         deadline_sec=deadline_sec,
         notes=notes,
+        from_chain=from_chain,
+        to_chain=to_chain,
     )

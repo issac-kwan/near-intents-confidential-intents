@@ -20,11 +20,56 @@ export interface LimitsInfo {
   auth_required: boolean;
 }
 
+export interface CatalogNetwork {
+  id: string;
+  label: string;
+  short: string;
+  kind?: string;
+}
+
+export interface CatalogToken {
+  symbol: string;
+  default_chain: string;
+  chains: string[];
+  aliases?: string[];
+  verification?: string;
+}
+
+export interface CatalogBscAsset {
+  symbol: string;
+  asset_id: string;
+  decimals: number;
+  verification: string;
+}
+
+export interface CatalogPayload {
+  networks?: CatalogNetwork[];
+  tokens?: CatalogToken[];
+  bsc?: {
+    chain: string;
+    label: string;
+    verified_preflight_assets?: CatalogBscAsset[];
+  };
+  verification?: {
+    asset_ids?: string;
+    mock_prices?: string;
+    live_prices?: boolean;
+  };
+}
+
 export interface ConfigPayload {
   profiles: ProfileOption[];
   default_profile: string;
   mode: ModeInfo;
   limits: LimitsInfo;
+  catalog?: CatalogPayload;
+  verification?: {
+    adapter?: string;
+    mock_prices?: string;
+    live_execution?: boolean;
+    assets?: string;
+    dry_quotes?: string;
+  };
 }
 
 export interface ReadyPayload {
@@ -47,6 +92,8 @@ export interface IntentFields {
   max_slippage_bps: number;
   deadline_sec: number;
   notes: string;
+  from_chain?: string;
+  to_chain?: string;
 }
 
 export interface PlannerOutput {
@@ -82,6 +129,10 @@ export interface Quote {
   privacy_rating: number;
   memo?: string | null;
   eta_sec?: number | null;
+  from_chain?: string;
+  to_chain?: string;
+  route?: string;
+  verification?: string;
 }
 
 export interface RejectedQuote {
@@ -94,6 +145,10 @@ export interface SubmissionReceipt {
   intent_id?: string;
   quote_id?: string;
   chain?: string;
+  from_chain?: string;
+  to_chain?: string;
+  route?: string;
+  verification?: string;
   dry_run?: boolean;
   live?: boolean;
   mode?: string;

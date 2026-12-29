@@ -1,1 +1,1 @@
-export type Tone = "emerald" | "amber" | "rose" | "cyan" | "indigo" | "zinc";
+export type Tone = "emerald" | "amber" | "rose" | "cyan" | "indigo" | "violet" | "zinc";

@@ -28,19 +28,46 @@ from src.agents.common import detect_injection, normalize_text
 from src.guidelines import system_prompt
 from src.llm_client import LLMClient, MockLLMClient
 from src.models import Intent, IntentError, validate_intent
-from src.near_intents_adapter import SUPPORTED_TOKENS
+from src.token_catalog import (
+    CHAIN_ALIASES,
+    SUPPORTED_TOKENS,
+    canonicalize_known,
+    normalize_chain,
+    symbols_matching,
+)
 
-TOKEN_RE = r"(?:USDC|USDT|BNB|NEAR|ETH|BTC|SOL)"
+# Token alternation accepts canonical symbols plus aliases (WBNB → BNB on BSC).
+# Longest-first so WBNB is matched before BNB.
+TOKEN_RE = r"(?:" + "|".join(sorted(SUPPORTED_TOKENS, key=len, reverse=True)) + r")"
+# Chain names the planner understands as explicit qualifiers, plus a small list
+# of well-known unsupported networks. An explicit unsupported chain (e.g.
+# "on Polygon") is carried into validation and rejected — never silently
+# ignored or replaced by a default chain.
+UNSUPPORTED_CHAIN_NAMES = (
+    "polygon", "matic", "arbitrum", "optimism", "avalanche", "avax", "fantom",
+    "tron", "linea", "scroll", "zksync", "celo", "cronos", "gnosis", "mantle",
+    "blast", "sui", "aptos", "ton", "cosmos", "osmosis", "polkadot", "dogechain",
+)
+CHAIN_NAMES = sorted(
+    set(CHAIN_ALIASES) | set(UNSUPPORTED_CHAIN_NAMES), key=len, reverse=True
+)
+CHAIN_RE = r"(?:" + "|".join(re.escape(name) for name in CHAIN_NAMES) + r")"
+CHAIN_QUALIFIER_RE = re.compile(
+    rf"\s*(?:\(\s*({CHAIN_RE})\s*\)|\b(?:on|via)\s+(?:the\s+)?({CHAIN_RE})(?![A-Za-z0-9]))",
+    re.IGNORECASE,
+)
+ALIAS_MENTION_RE = re.compile(r"\b(WBNB)\b", re.IGNORECASE)
 NUMBER_RE = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+"
 AMOUNT_TOKEN_RE = re.compile(rf"(?<![\d.])({NUMBER_RE})\s*({TOKEN_RE})\b", re.IGNORECASE)
 TO_RE = re.compile(rf"\b(?:to|into|for|→|->)\s*({TOKEN_RE})\b", re.IGNORECASE)
 MENTION_RE = re.compile(rf"\b({TOKEN_RE})\b", re.IGNORECASE)
+SUPPORTED_TOKENS_HINT = "USDC, USDT, BNB (alias WBNB), NEAR, ETH, BTC, SOL"
 # The notes quarantined section may span multiple lines: everything after
 # `notes:` is free text and is never parsed for swap parameters.
 NOTES_RE = re.compile(r"\bnotes?\s*:\s*(.*)$", re.IGNORECASE | re.DOTALL)
 NUMBER_ONLY_RE = re.compile(rf"(?<![\d.])({NUMBER_RE})(?![\d.])")
 CONDITIONAL_RE = re.compile(r"\b(?:if|when|once)\b", re.IGNORECASE)
-CHAIN_RE = re.compile(r"\b(?:and\s+then|then|after\s+that|next|afterwards)\b", re.IGNORECASE)
+MULTI_STEP_RE = re.compile(r"\b(?:and\s+then|then|after\s+that|next|afterwards)\b", re.IGNORECASE)
 PRIVACY_MAX_RE = re.compile(
     r"\b(?:maximum|max|absolute|full)\s+privacy\b|\banonym(?:ity|ous)\b|don'?t\s+reveal\b|hide\s+my\b",
     re.IGNORECASE,
@@ -108,9 +135,18 @@ class PlannerAgent:
                 main_text = raw_text[: notes_match.start()].strip()
 
         extracted, hints = self._extract(main_text)
-        mentions = {m.upper() for m in MENTION_RE.findall(main_text)}
+        mentioned_tokens = {
+            canonicalize_known(raw) or raw.upper()
+            for _, _, raw, _ in self._scan_mentions(main_text)
+        }
         hints["conditional"] = bool(CONDITIONAL_RE.search(main_text))
-        hints["chained"] = bool(CHAIN_RE.search(main_text)) and len(mentions) >= 3
+        hints["chained"] = (
+            bool(MULTI_STEP_RE.search(main_text)) and len(mentioned_tokens) >= 3
+        )
+        if ALIAS_MENTION_RE.search(main_text):
+            warnings.append(
+                "WBNB is treated as wrapped BNB on BNB Chain (BSC) and normalised to BNB."
+            )
 
         # The live LLM is a gap-filler for CORE SWAP PARAMETERS only. It may
         # never override the deterministic parse or the user's explicit
@@ -135,13 +171,24 @@ class PlannerAgent:
                 value = llm_fields.get(token_field)
                 if value is None:
                     continue
-                token = str(value).upper()
-                # Supported token AND actually mentioned in the user's text —
-                # the LLM must never invent a token that is not there.
-                if token not in SUPPORTED_TOKENS or not re.search(
-                    rf"(?<![A-Z0-9]){re.escape(token)}(?![A-Z0-9])", raw_text, re.IGNORECASE
-                ):
+                token = canonicalize_known(value)
+                # Supported token (or a documented alias such as WBNB) AND one
+                # of its spellings actually appears in the raw input — the LLM
+                # must never invent a token that is not there. Chain fields are
+                # never accepted from the LLM: chains come only from the
+                # deterministic parse or documented defaults.
+                mentioned = token is not None and any(
+                    re.search(
+                        rf"(?<![A-Z0-9]){re.escape(spelling)}(?![A-Z0-9])",
+                        raw_text,
+                        re.IGNORECASE,
+                    )
+                    for spelling in symbols_matching(token)
+                )
+                if not mentioned:
                     llm_fields.pop(token_field)
+                else:
+                    llm_fields[token_field] = token
             if "amount" in llm_fields and not self._amount_is_mentioned(
                 llm_fields.get("amount"), raw_text
             ):
@@ -167,38 +214,108 @@ class PlannerAgent:
 
     # ── deterministic natural-language extraction ────────────────────────────
 
+    @staticmethod
+    def _token_key(raw: object) -> str:
+        """Canonical comparison key for a token spelling (aliases collapse)."""
+        return canonicalize_known(raw) or str(raw or "").strip().upper()
+
+    @staticmethod
+    def _chain_after(text: str, pos: int) -> tuple[str | None, int]:
+        """Read a chain qualifier attached to a token mention.
+
+        Supports ``TOKEN (BSC)`` and ``TOKEN on BNB Chain`` / ``TOKEN on Base``.
+        Returns ``(value, end)`` where value is the canonical chain id for a
+        known chain, a known-but-unsupported chain name (so validation rejects
+        it explicitly instead of silently defaulting), or None.
+        """
+        match = CHAIN_QUALIFIER_RE.match(text, pos)
+        if not match:
+            return None, pos
+        raw = match.group(1) or match.group(2)
+        return normalize_chain(raw) or raw.strip().lower(), match.end()
+
+    def _scan_mentions(self, text: str) -> list[tuple[int, int, str, str | None]]:
+        """Token mentions plus their chain qualifiers: (start, end, raw, chain).
+
+        Mentions inside a chain phrase consumed by a previous qualifier (the
+        "BNB" in "BNB Chain") are skipped so the chain name never counts as an
+        extra swap token.
+        """
+        mentions: list[tuple[int, int, str, str | None]] = []
+        consumed_until = 0
+        for match in MENTION_RE.finditer(text):
+            if match.start() < consumed_until:
+                continue
+            chain, end = self._chain_after(text, match.end())
+            mentions.append((match.start(), end, match.group(1), chain))
+            consumed_until = end
+        return mentions
+
     def _extract(self, text: str) -> tuple[dict, dict]:
         out: dict = {}
         hints: dict = {}
-        pairs = AMOUNT_TOKEN_RE.findall(text)
-        amounts = {pair[0].replace(",", "") for pair in pairs}
+
+        pairs: list[tuple[str, str, str | None, int]] = []
+        for match in AMOUNT_TOKEN_RE.finditer(text):
+            chain, _end = self._chain_after(text, match.end())
+            pairs.append(
+                (match.group(1).replace(",", ""), match.group(2), chain, match.start())
+            )
+        amounts = {pair[0] for pair in pairs}
         if amounts:
             if len(amounts) == 1:
-                out["amount"] = pairs[0][0].replace(",", "")
-                out["from_token"] = pairs[0][1]
+                amount, token, chain, _start = pairs[0]
+                out["amount"] = amount
+                out["from_token"] = token
+                if chain:
+                    out["from_chain"] = chain
             else:
                 hints["ambiguous_amount"] = True
 
-        mentions = [m.upper() for m in MENTION_RE.findall(text)]
-        from_upper = out.get("from_token", "").upper()
+        mentions = self._scan_mentions(text)
+        from_key = self._token_key(out.get("from_token")) if out.get("from_token") else ""
 
-        to_token = None
-        for candidate in TO_RE.findall(text):
-            if not from_upper or candidate.upper() != from_upper:
-                to_token = candidate
+        to_raw: str | None = None
+        to_chain: str | None = None
+        for match in TO_RE.finditer(text):
+            candidate = match.group(1)
+            # A candidate equal to the source token is skipped (including
+            # alias-equivalent spellings such as WBNB → BNB).
+            if not from_key or self._token_key(candidate) != from_key:
+                chain, _end = self._chain_after(text, match.end())
+                to_raw, to_chain = candidate, chain
                 break
-        if to_token is None:
-            others = {t for t in mentions if not from_upper or t != from_upper}
+        if to_raw is None:
+            others: dict[str, tuple[str, str | None]] = {}
+            for _start, _end, raw, chain in mentions:
+                key = self._token_key(raw)
+                if key == from_key:
+                    continue
+                previous = others.get(key)
+                if previous is None or (previous[1] is None and chain is not None):
+                    others[key] = (raw, chain)
             if len(others) == 1:
-                to_token = next(iter(others))
-        if to_token:
-            out["to_token"] = to_token
+                to_raw, to_chain = next(iter(others.values()))
+        if to_raw is not None:
+            out["to_token"] = to_raw
+            if to_chain:
+                out["to_chain"] = to_chain
 
         if "from_token" not in out:
-            to_upper = out.get("to_token", "").upper()
-            others = {t for t in mentions if not to_upper or t != to_upper}
+            to_key = self._token_key(to_raw) if to_raw else ""
+            others = {}
+            for _start, _end, raw, chain in mentions:
+                key = self._token_key(raw)
+                if key == to_key:
+                    continue
+                previous = others.get(key)
+                if previous is None or (previous[1] is None and chain is not None):
+                    others[key] = (raw, chain)
             if len(others) == 1:
-                out["from_token"] = next(iter(others))
+                raw, chain = next(iter(others.values()))
+                out["from_token"] = raw
+                if chain:
+                    out["from_chain"] = chain
 
         return out, hints
 
@@ -222,12 +339,12 @@ class PlannerAgent:
         if not data.get("from_token"):
             missing.append("from_token")
             questions.append(
-                f"Which token are you swapping from? Supported tokens: {', '.join(SUPPORTED_TOKENS)}."
+                f"Which token are you swapping from? Supported tokens: {SUPPORTED_TOKENS_HINT}."
             )
         if not data.get("to_token"):
             missing.append("to_token")
             questions.append(
-                f"Which token do you want to receive? Supported tokens: {', '.join(SUPPORTED_TOKENS)}."
+                f"Which token do you want to receive? Supported tokens: {SUPPORTED_TOKENS_HINT}."
             )
 
         # Optional parameters come from the main text only, and never when the

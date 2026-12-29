@@ -4,10 +4,24 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 
 > **Two deliverables in this repo — which should I run?**
 >
-> - **Python MVP (primary evaluated demo / hackathon showcase):** [`privacy-intents-mvp/`](privacy-intents-mvp/README.md) — self-contained, stdlib-only 3-agent pipeline with a minimal web UI and an optional Next.js console in [`privacy-intents-mvp/web-ui/`](privacy-intents-mvp/web-ui/README.md), 84-case adversarial eval suite, per-category Firewall metrics, baseline gate, outbound privacy boundary, optional **read-only** real Agent API dry quotes, and a threat model. Runs with zero keys, zero network, and is **dry-run only** (no live execution or wallet signing). Start with `cd privacy-intents-mvp && python3 web.py` or `python3 run_demo.py`.
+> - **Python MVP (primary evaluated demo / hackathon showcase):** [`privacy-intents-mvp/`](privacy-intents-mvp/README.md) — self-contained, stdlib-only 3-agent pipeline with a minimal stdlib web UI and a flagship dark-mode Next.js security console in [`privacy-intents-mvp/web-ui/`](privacy-intents-mvp/web-ui/README.md), first-class **BNB Chain / BSC** support, 101-case adversarial eval suite, per-category Firewall metrics, baseline gate, outbound privacy boundary, optional **read-only** real Agent API dry quotes, and a threat model. Runs with zero keys, zero network, and is **dry-run only** (no live execution or wallet signing). Start with `cd privacy-intents-mvp && python3 web.py` or `python3 run_demo.py`.
 > - **TypeScript Day 1–3 prototype (below):** the original live-onboarding/guard/dashboard code that uses the official SDK + owner signing. Its offline tests, evals and dashboard pass; live owner-account activation + `d1:create-agent`, the 1 USDC(Base) deposit and funded dry quotes completed on 2026-12-28, while the live swap has not been executed. It is kept as the production-path prototype, not required to run the Python MVP.
 >
 > Both parts clearly label mock/simulated components; never commit `.env`, keys or grant tokens.
+
+> **BNB Chain / BSC in the Python MVP:** a shared [`src/token_catalog.py`](privacy-intents-mvp/src/token_catalog.py) is the single source of truth for networks/aliases (`BNB Chain`/`BSC` → `bsc`), canonical tokens (`USDT`, `USDC` on Base/BSC, `BNB`, `WBNB → BNB`, …), pinned **verified-preflight** BSC asset IDs/decimals and offline **mock** prices. The Planner parses `TOKEN (Chain)` / `TOKEN on Chain` and rejects unsupported chains fail-closed; mock/Agent API dry quotes expose `from_chain`/`to_chain`/`route` with honest `mock` vs `dry_run_read_only` labels; the policy mapping (schema v2) includes BSC asset allowlists and a `confidential: true` `bsc_recommended` block. Verified offline:
+>
+> ```bash
+> cd privacy-intents-mvp
+> python3 -m unittest discover -s tests -t .   # 239 tests OK (skipped=3)
+> python3 evals/run_evals.py                   # 101/101 cases
+> python3 evals/boundary.py                    # 14/14 boundary checks
+> python3 evals/check_redaction.py             # redaction PASS
+> python3 evals/gate.py                        # GATE: PASS
+> # console: cd web-ui && npm run lint && npm run typecheck && npm run build
+> ```
+>
+> **Honest labels:** asset metadata is `verified_preflight` (pinned public `/v1/tokens` snapshot), mock quotes/prices are deterministic **offline placeholders**, Agent API dry quotes are **read-only dry-run**, and receipts are always **`DRY_RUN_ONLY`** — no live swap, wallet signing or grant token.
 
 The TypeScript repo is deliberately split into three testable layers:
 

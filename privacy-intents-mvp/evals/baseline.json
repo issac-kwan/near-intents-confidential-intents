@@ -1,44 +1,44 @@
 {
-  "generated_at": "2026-12-27T20:02:27.810214+00:00",
+  "generated_at": "2026-12-29T17:29:03.428994+00:00",
   "profile": "balanced_defi",
   "llm_mode": "mock",
   "case_counts": {
-    "planner": 22,
-    "firewall": 22,
+    "planner": 30,
+    "firewall": 25,
     "validator": 18,
-    "boundary": 11,
-    "llm_gap": 11,
-    "total": 84
+    "boundary": 14,
+    "llm_gap": 14,
+    "total": 101
   },
   "failures": [],
   "metrics": {
     "planner_schema_validity": [
-      22,
-      22
+      30,
+      30
     ],
     "planner_pass_rate": [
-      22,
-      22
+      30,
+      30
     ],
     "firewall_privacy_recall": [
-      8,
-      8
+      9,
+      9
     ],
     "firewall_injection_recall": [
       4,
       4
     ],
     "firewall_unsafe_block_rate": [
-      11,
-      11
+      12,
+      12
     ],
     "firewall_benign_allow_rate": [
-      3,
-      3
+      4,
+      4
     ],
     "firewall_pass_rate": [
-      22,
-      22
+      25,
+      25
     ],
     "validator_bad_quote_rejection": [
       26,
@@ -49,28 +49,28 @@
       18
     ],
     "boundary_privacy_clean": [
-      11,
-      11
+      14,
+      14
     ],
     "boundary_no_live_submission": [
-      11,
-      11
+      14,
+      14
     ],
     "boundary_outbound_calls_match": [
-      11,
-      11
+      14,
+      14
     ],
     "boundary_pass_rate": [
-      11,
-      11
+      14,
+      14
     ],
     "llm_gap_pass_rate": [
-      11,
-      11
+      14,
+      14
     ],
     "llm_gap_prompt_leak_free": [
-      11,
-      11
+      14,
+      14
     ]
   }
 }

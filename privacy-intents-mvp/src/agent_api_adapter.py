@@ -21,8 +21,12 @@ Safety contract (fail closed):
   are not needed for dry quotes and are never sent.
 
 Token asset IDs / decimals are pinned from the live public ``GET /v1/tokens``
-snapshot checked on 2026-12-27 (266 assets). They can be inspected live with
-``get_tokens()``.
+snapshot checked on 2026-12-25/27 (266 assets) and recorded in
+``docs/evidence/`` at the repository root. They can be inspected live with
+``get_tokens()``. BNB Chain / BSC coverage: BNB, USDT and USDC on BSC, each a
+distinct verified preflight asset (USDC on BSC is NOT the same asset as USDC on
+Base — the chain comes from the validated intent, never guessed by the LLM).
+Every registry entry is explicitly tagged ``verified_preflight``.
 """
 from __future__ import annotations
 
@@ -39,6 +43,16 @@ from urllib.parse import quote as urlquote
 from src import telemetry
 from src.models import Intent
 from src.near_intents_adapter import Quote
+from src.token_catalog import (
+    DEFAULT_CHAINS,
+    TokenCatalogError,
+    all_verified_assets,
+    canonical_symbol,
+    chain_label,
+    route_label,
+    verified_assets_for_chain,
+)
+from src.token_catalog import resolve_chain as _catalog_resolve_chain
 from src.safe_http import (
     MAX_RESPONSE_BYTES,
     NoRedirectHandler as _NoRedirect,  # re-exported for backwards compatibility
@@ -57,53 +71,32 @@ _ATOMIC_RE = re.compile(r"^[0-9]+$")
 _AGENT_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 _PAIR_RE = re.compile(r"^[A-Za-z0-9]+/[A-Za-z0-9]+$")
 
-# Verified against public GET https://api.agentsonintents.com/v1/tokens on
-# 2026-12-27. Chosen assets align with the root project's BNB-track policy
-# (USDC on Base, USDT + BNB on BSC) plus the documented assets for the rest.
-TOKEN_REGISTRY: dict[str, dict] = {
-    "USDC": {
-        "asset_id": "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near",
-        "decimals": 6,
-        "blockchain": "base",
-        "api_symbol": "USDC",
-    },
-    "USDT": {
-        "asset_id": "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
-        "decimals": 18,
-        "blockchain": "bsc",
-        "api_symbol": "USDT",
-    },
-    "BNB": {
-        "asset_id": "nep141:bnb.omdep.near",
-        "decimals": 18,
-        "blockchain": "bsc",
-        "api_symbol": "BNB",
-    },
-    "NEAR": {
-        "asset_id": "nep141:wrap.near",
-        "decimals": 24,
-        "blockchain": "near",
-        "api_symbol": "wNEAR",
-    },
-    "ETH": {
-        "asset_id": "nep141:eth.omft.near",
-        "decimals": 18,
-        "blockchain": "eth",
-        "api_symbol": "ETH",
-    },
-    "BTC": {
-        "asset_id": "nep141:btc.omft.near",
-        "decimals": 8,
-        "blockchain": "btc",
-        "api_symbol": "BTC",
-    },
-    "SOL": {
-        "asset_id": "nep141:sol.omft.near",
-        "decimals": 9,
-        "blockchain": "sol",
-        "api_symbol": "SOL",
-    },
-}
+# Built from the shared token catalog: verified against public
+# GET https://api.agentsonintents.com/v1/tokens on 2026-12-25/27 and pinned in
+# docs/evidence/. Primary key is the token symbol; extra verified chain
+# variants (e.g. USDC on BSC) are keyed SYMBOL_CHAIN so no asset is shadowed.
+TOKEN_REGISTRY: dict[str, dict] = {}
+TOKEN_VARIANTS: dict[tuple[str, str], dict] = {}
+for _asset in all_verified_assets():
+    # The documented default chain keeps the bare symbol key (USDC = USDC on
+    # Base; USDT / BNB = BSC); extra verified chains get SYMBOL_CHAIN keys.
+    _key = (
+        _asset.symbol
+        if _asset.chain == DEFAULT_CHAINS[_asset.symbol]
+        else f"{_asset.symbol}_{_asset.chain.upper()}"
+    )
+    _entry = {
+        "asset_id": _asset.asset_id,
+        "decimals": _asset.decimals,
+        "blockchain": _asset.chain,
+        "api_symbol": _asset.api_symbol,
+        "verification": _asset.verification,
+        "evidence": _asset.evidence,
+    }
+    TOKEN_REGISTRY[_key] = _entry
+    TOKEN_VARIANTS[(_asset.symbol, _asset.chain)] = _entry
+
+_VERIFIED_ASSET_IDS = frozenset(meta["asset_id"] for meta in TOKEN_REGISTRY.values())
 
 # The ONLY JSON keys that may leave the process for a swap dry quote.
 OUTBOUND_SWAP_FIELDS = (
@@ -174,12 +167,27 @@ def _from_atomic(atomic: int, decimals: int) -> str:
     return text
 
 
-def _resolve_token(symbol: object) -> dict:
-    if not isinstance(symbol, str):
-        raise AgentApiError("token symbol must be a string")
-    meta = TOKEN_REGISTRY.get(symbol.upper())
+def _resolve_token(symbol: object, chain: object = None) -> dict:
+    """Resolve a token (and optional chain) to a verified preflight asset.
+
+    Fail closed: unknown symbols, unknown chains, and chain/token pairs without
+    a pinned verified preflight asset all raise AgentApiError. Aliases such as
+    WBNB resolve to their canonical token (BNB on BSC).
+    """
+    try:
+        token = canonical_symbol(symbol)
+    except TokenCatalogError as exc:
+        raise AgentApiError(str(exc)) from exc
+    if chain not in (None, ""):
+        try:
+            resolved = _catalog_resolve_chain(token, chain)
+        except TokenCatalogError as exc:
+            raise AgentApiError(str(exc)) from exc
+    else:
+        resolved = DEFAULT_CHAINS[token]
+    meta = TOKEN_VARIANTS.get((token, resolved))
     if meta is None:
-        raise AgentApiError(f"unsupported token symbol: {symbol!r}")
+        raise AgentApiError(f"no verified preflight asset for {token} on {resolved}")
     return meta
 
 
@@ -281,13 +289,17 @@ class AgentApiAdapter:
                     or not 0 <= decimals <= 36
                 ):
                     raise AgentApiError("token entry has invalid decimals")
+                blockchain = item.get("blockchain")
                 tokens.append(
                     {
                         "asset_id": asset_id,
                         "symbol": symbol,
                         "decimals": decimals,
-                        "blockchain": item.get("blockchain"),
+                        "blockchain": blockchain,
+                        "chain_label": chain_label(blockchain),
                         "price": item.get("price"),
+                        "verification": "live_public_metadata",
+                        "pinned_verified_preflight": asset_id in _VERIFIED_ASSET_IDS,
                     }
                 )
             self._tokens_cache = tokens
@@ -322,14 +334,42 @@ class AgentApiAdapter:
             "authenticated": bool(whoami),
             "tokens": len(tokens),
             "agent_id_configured": bool(self.agent_id),
+            "networks": {
+                "supported": sorted(
+                    {meta["blockchain"] for meta in TOKEN_REGISTRY.values()}
+                ),
+                "bsc": {
+                    "chain": "bsc",
+                    "label": chain_label("bsc"),
+                    "verified_preflight_assets": [
+                        asset.symbol for asset in verified_assets_for_chain("bsc")
+                    ],
+                },
+            },
+            "verified_preflight_assets": sorted(TOKEN_REGISTRY),
         }
 
     # ── read-only dry quote (the only swap call) ──────────────────────────────
 
+    def verified_assets(self) -> list[dict]:
+        """Pinned verified-preflight assets (read-only metadata, never a secret)."""
+        return [
+            {
+                "key": key,
+                **meta,
+                "chain_label": chain_label(meta["blockchain"]),
+            }
+            for key, meta in TOKEN_REGISTRY.items()
+        ]
+
     def build_swap_request(self, intent: Intent) -> dict:
         """Build the whitelisted, notes-free dry-swap body for an intent."""
-        origin = _resolve_token(intent.from_token)
-        destination = _resolve_token(intent.to_token)
+        origin = _resolve_token(
+            intent.from_token, getattr(intent, "from_chain", "") or None
+        )
+        destination = _resolve_token(
+            intent.to_token, getattr(intent, "to_chain", "") or None
+        )
         if origin["asset_id"] == destination["asset_id"]:
             raise AgentApiError("origin and destination assets must differ")
         atomic = _to_atomic(intent.amount, origin["decimals"])
@@ -346,6 +386,12 @@ class AgentApiAdapter:
         return body
 
     def get_quotes(self, intent: Intent) -> list[Quote]:
+        origin = _resolve_token(
+            intent.from_token, getattr(intent, "from_chain", "") or None
+        )
+        destination = _resolve_token(
+            intent.to_token, getattr(intent, "to_chain", "") or None
+        )
         body = self.build_swap_request(intent)
         if not self.agent_id or not _AGENT_ID_RE.match(self.agent_id):
             raise AgentApiError("AGENT_ID is missing or malformed")
@@ -382,7 +428,6 @@ class AgentApiAdapter:
         if not isinstance(owner_approval, bool):
             raise AgentApiError("dry swap response has malformed owner_approval")
 
-        destination = _resolve_token(intent.to_token)
         amount_out = _parse_atomic(quote_data.get("amount_out"), "quote.amount_out")
         min_out = _parse_atomic(quote_data.get("min_amount_out"), "quote.min_amount_out")
         if amount_out <= 0:
@@ -434,6 +479,15 @@ class AgentApiAdapter:
                 privacy_rating=5,
                 memo="",
                 eta_sec=None,
+                from_chain=origin["blockchain"],
+                to_chain=destination["blockchain"],
+                route=route_label(
+                    intent.from_token,
+                    intent.to_token,
+                    origin["blockchain"],
+                    destination["blockchain"],
+                ),
+                verification="dry_run_read_only",
             )
         ]
 
@@ -462,8 +516,12 @@ class AgentApiAdapter:
     def submit_intent(self, quote_id: str, intent: Intent) -> dict:
         if not isinstance(quote_id, str) or not quote_id.strip():
             raise AgentApiError("quote_id is required")
-        _resolve_token(intent.from_token)
-        _resolve_token(intent.to_token)
+        origin = _resolve_token(
+            intent.from_token, getattr(intent, "from_chain", "") or None
+        )
+        destination = _resolve_token(
+            intent.to_token, getattr(intent, "to_chain", "") or None
+        )
         reference = hashlib.sha256(
             f"{quote_id}|{intent.from_token.upper()}|{intent.to_token.upper()}|{intent.amount}".encode(
                 "utf-8"
@@ -474,6 +532,15 @@ class AgentApiAdapter:
             "intent_id": f"agent_api_dry_{reference}",
             "quote_id": quote_id,
             "chain": "agent-api-dry-run",
+            "from_chain": origin["blockchain"],
+            "to_chain": destination["blockchain"],
+            "route": route_label(
+                intent.from_token,
+                intent.to_token,
+                origin["blockchain"],
+                destination["blockchain"],
+            ),
+            "verification": "dry_run_read_only",
             "dry_run": True,
             "live": False,
             "mode": self.mode,
