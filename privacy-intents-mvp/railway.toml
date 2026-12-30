@@ -1,0 +1,71 @@
+# Railway configuration for Confidential Intents Guard
+# Run: railway login → railway init → railway up
+
+[build]
+builder = "docker"
+dockerfilePath = "privacy-intents-mvp/Dockerfile"
+
+# ──────────────────────────────────────────────────────────────────────────────
+# BACKEND SERVICE — Python web.py --agent-api (read-only dry quotes)
+# ──────────────────────────────────────────────────────────────────────────────
+[[services]]
+name = "backend"
+target = "backend"
+
+[services.variables]
+# REQUIRED: Set these in Railway dashboard after first deploy
+# NEAR_INTENTS_AGENT_API_KEY = "your_key_here"
+# AGENT_ID = "your_agent_id_here"
+# MVP_WEB_AUTH_TOKEN = "generate_with_python3_c_import_secrets_print_secrets_token_urlsafe_32_"
+MVP_MODE = "live"
+PYTHONUNBUFFERED = "1"
+PYTHONDONTWRITEBYTECODE = "1"
+
+[services.healthcheck]
+path = "/readyz"
+port = 8765
+interval = 15
+timeout = 5
+retries = 3
+
+[services.resources]
+memory = 512
+cpu = 0.5
+
+# ──────────────────────────────────────────────────────────────────────────────
+# FRONTEND SERVICE — Next.js production server (server-side proxy to backend)
+# ──────────────────────────────────────────────────────────────────────────────
+[[services]]
+name = "frontend"
+target = "frontend"
+
+[services.variables]
+# REQUIRED: Set these in Railway dashboard after first deploy
+# MVP_WEB_AUTH_TOKEN = "same_as_backend"
+# NEAR_INTENTS_AGENT_API_KEY = "your_key_here"  # optional, for display only
+# AGENT_ID = "your_agent_id_here"               # optional, for display only
+BACKEND_URL = "http://backend.railway.internal:8765"
+MVP_MODE = "live"
+BACKEND_TIMEOUT_MS = "70000"
+NODE_ENV = "production"
+NEXT_TELEMETRY_DISABLED = "1"
+
+[services.healthcheck]
+path = "/api/readyz"
+port = 3000
+interval = 30
+timeout = 10
+retries = 3
+
+[services.resources]
+memory = 512
+cpu = 0.5
+
+# ──────────────────────────────────────────────────────────────────────────────
+# DEPLOY SETTINGS
+# ──────────────────────────────────────────────────────────────────────────────
+
+[deploy]
+# Restart on failure
+restartPolicyType = "on_failure"
+restartPolicyMaxRetries = 3
