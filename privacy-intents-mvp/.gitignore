@@ -7,3 +7,6 @@ __pycache__/
 exports/*
 !exports/sample_audit.md
 
+
+# Local SQLite audit store (runtime data)
+data/

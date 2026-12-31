@@ -2,6 +2,11 @@
 
 An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackathon — NEAR Intents: Confidential Intents** track, built on the **NEAR Intents Agent API** with a confidential account (`confidential: true`).
 
+**Hackathon track:** NEAR Intents — Confidential Intents ($10,000)  
+**Nomination:** **Confidential Agents** (uses confidential intents in core user flow: confidential balance swaps, confidential routing, private settlement layer)  
+**Judging dimensions:** Originality, Real-world applicability, **Production readiness**  
+**Submission deadline:** 2027-01-15 23:59 UTC
+
 > **Two deliverables in this repo — which should I run?**
 >
 > - **Python MVP (primary evaluated demo / hackathon showcase):** [`privacy-intents-mvp/`](privacy-intents-mvp/README.md) — self-contained, stdlib-only 3-agent pipeline with a minimal stdlib web UI, a dark sidecar landing page at `/`, a flagship Trivium Console at `/console` in [`privacy-intents-mvp/web-ui/`](privacy-intents-mvp/web-ui/README.md), and a downloadable Manifest V3 Chrome extension (`privacy-intents-mvp/extension/` → `trivium-ext.zip`), first-class **BNB Chain / BSC** support, 101-case adversarial eval suite, per-category Firewall metrics, baseline gate, outbound privacy boundary, optional **read-only** real Agent API dry quotes, and a threat model. Runs with zero keys, zero network, and is **dry-run only** (no live execution or wallet signing). Start with `cd privacy-intents-mvp && python3 web.py` or `python3 run_demo.py`.
@@ -30,7 +35,33 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 | **Trivium landing page** | https://trivium-production-9d19250e.up.railway.app |
 | **Trivium Console** | https://trivium-production-9d19250e.up.railway.app/console |
 | **Extension download** | https://trivium-production-9d19250e.up.railway.app/downloads/trivium-ext.zip |
-| **Backend API (read-only)** | https://trivium-api-production-ca7307c2.up.railway.app |
+| **Backend API (read-only + live demo)** | https://trivium-api-production-ca7307c2.up.railway.app |
+
+## Production readiness (what is ready today)
+
+| Capability | Status | Evidence |
+|---|---|---|
+| **Deterministic privacy middleware** | ✅ **Production-ready** | 243 unit/integration tests (3 skipped live-contract), 101/101 adversarial evals, 14/14 boundary checks, redaction audit PASS, baseline gate PASS, seeded fuzz invariants. |
+| **Fail-closed policy guard** | ✅ **Production-ready** | Local BigInt math, idempotency, per-asset caps, USD budgets, destination rules, frozen/compliance. Every denial is a stable code; no silent fallbacks. |
+| **Redaction by default** | ✅ **Production-ready** | Centralized `src/telemetry.redact()` on all logs, traces, audit bundles, eval reports; negative control in `check_redaction.py`. |
+| **Persistent audit store** | ✅ **Production-ready** | SQLite (WAL) on Railway volume at `/data/trivium.db`, append-only `runs` + `live_actions` with SHA-256 hash chain, 90-day retention, `GET /api/audit/{ref}` with integrity verification. |
+| **Live read-only Agent API dry quotes** | ✅ **Production-ready** | `MVP_MODE=live` / `--agent-api`; fails closed at startup & `/readyz` (503) if `NEAR_INTENTS_AGENT_API_KEY` or `AGENT_ID` missing; never silently falls back to mock. |
+| **Live LLM in production** | ✅ **Production-ready** | `LLM_API_KEY` → `QuotaLLMClient` (20 calls/min, 500/day UTC) wrapping `OpenAICompatibleClient` (hardened stdlib transport, `max_tokens=300`, temp=0). Planner only queries LLM when deterministic parse lacks core fields; injection & quarantined notes always excluded; malformed/error falls back to deterministic parse. |
+| **Live confidential swap (public bounded demo)** | ⚠️ **Opt-in demo** | Behind `MVP_EXECUTION_MODE=live` (default OFF). Single allowlisted preset: 0.1 USDC (Base) → USDT (BSC) on confidential balance. Caps: 0.1 USDC/tx, $1/day, 5 actions/hr, single-flight wallet lock, per-IP 3/min, env kill switch. Idempotency write-ahead, status polling, correlation-id resolution via `.../operations`. All existing dry-run flows untouched. |
+| **SLA & operational visibility** | ✅ **Production-ready** | `/healthz` / `/readyz` / `/api/status` (public), external uptime monitorable, p95 targets documented, rate limits per bucket, known limits explicitly listed. See `privacy-intents-mvp/docs/SLA.md`. |
+
+> **What is NOT ready / not claimed:** multi-AZ HA, live price oracle, per-user custody/wallet onboarding, commercial support, replay after volume loss. The live swap is a **public bounded demo** with a tiny daily budget — not a general-purpose execution engine.
+
+## HackQuest submission checklist
+
+| Required link | Status |
+|---|---|
+| Project codebase | ✅ https://github.com/issac-kwan/near-intents-confidential-intents |
+| App website (landing + console) | ✅ https://trivium-production-9d19250e.up.railway.app |
+| X post introducing the product | ⏳ To be posted (see `X_POST_DRAFT.md`) |
+| Video pitch (≤ 3 min) | ⏳ To be recorded (see `VIDEO_PITCH_OUTLINE.md`) |
+
+**Explicit nomination:** **Confidential Agents** — the core user flow is a confidential swap on the agent's confidential balance (`confidential: true` enforced by policy and hard-coded in the outbound adapter), demonstrating privacy value by settling on the NEAR private shard instead of public NEAR mainnet.
 
 ## How This Is Used in Real Life
 

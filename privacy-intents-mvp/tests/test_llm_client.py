@@ -126,6 +126,125 @@ class OpenAICompatibleClientTests(unittest.TestCase):
             self.assertFalse(get_llm_client().is_live)
 
 
+    def test_max_tokens_is_forwarded_when_configured(self):
+        transport = FakeTransport(lambda call: chat_response('{"ok": true}'))
+        client = OpenAICompatibleClient(
+            api_key="sk-test-key-1234567890abcdef",
+            base_url="https://api.openai.com/v1",
+            model="gpt-4o-mini",
+            transport=transport,
+            max_tokens=256,
+        )
+        client.complete("system", "user")
+        body = json.loads(transport.calls[0]["body"].decode("utf-8"))
+        self.assertEqual(body["max_tokens"], 256)
+        with self.assertRaises(LLMError):
+            OpenAICompatibleClient(
+                api_key="k", base_url="https://api.openai.com/v1", model="m", max_tokens=0
+            )
+        with self.assertRaises(LLMError):
+            OpenAICompatibleClient(
+                api_key="k", base_url="https://api.openai.com/v1", model="m", max_tokens=True
+            )
+
+
+class QuotaLLMClientTests(unittest.TestCase):
+    class _Inner:
+        is_live = True
+
+        def __init__(self):
+            self.calls = 0
+
+        def complete(self, system, user):
+            self.calls += 1
+            return '{"amount": "1"}'
+
+    def _client(self, inner, *, minute=2, day=3, now=1_800_000_000.0):
+        from src.llm_client import QuotaLLMClient
+
+        clock = {"now": now}
+        client = QuotaLLMClient(
+            inner,
+            max_calls_per_minute=minute,
+            max_calls_per_day=day,
+            clock=lambda: clock["now"],
+        )
+        return client, clock
+
+    def test_per_minute_quota_blocks_then_recovers(self):
+        inner = self._Inner()
+        client, clock = self._client(inner, minute=2, day=10)
+        self.assertTrue(client.is_live)
+        client.complete("s", "u")
+        client.complete("s", "u")
+        with self.assertRaises(LLMError) as ctx:
+            client.complete("s", "u")
+        self.assertIn("per-minute", str(ctx.exception))
+        self.assertEqual(inner.calls, 2)
+        stats = client.stats()
+        self.assertEqual(stats["calls_this_minute"], 2)
+        self.assertEqual(stats["rejected_minute"], 1)
+        self.assertEqual(stats["calls_total"], 2)
+        # Sliding window recovers after 60s.
+        clock["now"] += 61.0
+        client.complete("s", "u")
+        self.assertEqual(inner.calls, 3)
+
+    def test_daily_quota_blocks_and_resets_at_utc_midnight(self):
+        inner = self._Inner()
+        client, clock = self._client(inner, minute=10, day=3, now=1_800_000_000.0)
+        for _ in range(3):
+            client.complete("s", "u")
+        with self.assertRaises(LLMError) as ctx:
+            client.complete("s", "u")
+        self.assertIn("daily", str(ctx.exception))
+        self.assertEqual(client.stats()["calls_today"], 3)
+        # Next UTC day resets the daily counter.
+        clock["now"] += 86_400.0
+        client.complete("s", "u")
+        self.assertEqual(inner.calls, 4)
+        self.assertEqual(client.stats()["rejected_day"], 1)
+
+    def test_invalid_quota_or_mock_inner_fails_closed(self):
+        from src.llm_client import MockLLMClient, QuotaLLMClient
+
+        for kwargs in (
+            {"max_calls_per_minute": 0, "max_calls_per_day": 1},
+            {"max_calls_per_minute": 1, "max_calls_per_day": 0},
+            {"max_calls_per_minute": True, "max_calls_per_day": 1},
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaises(LLMError):
+                QuotaLLMClient(MockLLMClient(), **kwargs)
+        mock_inner = type("X", (), {"is_live": False, "complete": lambda self, s, u: ""})()
+        with self.assertRaises(LLMError):
+            QuotaLLMClient(mock_inner, max_calls_per_minute=1, max_calls_per_day=1)
+
+    def test_get_llm_client_wraps_live_key_in_quota_client(self):
+        import os
+        from unittest import mock
+
+        from src.llm_client import QuotaLLMClient
+
+        env = {
+            "LLM_API_KEY": "sk-test-key-1234567890abcdef",
+            "OPENAI_BASE_URL": "https://api.openai.com/v1",
+            "LLM_MODEL": "gpt-4o-mini",
+            "LLM_MAX_TOKENS": "128",
+            "LLM_MAX_CALLS_PER_MINUTE": "7",
+            "LLM_MAX_CALLS_PER_DAY": "70",
+        }
+        with mock.patch.dict(os.environ, env, clear=False):
+            client = get_llm_client()
+            self.assertIsInstance(client, QuotaLLMClient)
+            self.assertTrue(client.is_live)
+            self.assertEqual(client.max_calls_per_minute, 7)
+            self.assertEqual(client.max_calls_per_day, 70)
+            self.assertEqual(client.inner.max_tokens, 128)
+        with mock.patch.dict(os.environ, {**env, "LLM_MAX_CALLS_PER_DAY": "nope"}, clear=False):
+            with self.assertRaises(LLMError):
+                get_llm_client()
+
+
 class _HttpFixture:
     """Tiny local HTTP server for redirect / size-cap transport tests."""
 

@@ -57,11 +57,16 @@ class OpenAICompatibleClient:
         *,
         transport=None,
         max_response_bytes: int = MAX_RESPONSE_BYTES,
+        max_tokens: int | None = None,
     ):
         if not isinstance(api_key, str) or not api_key.strip():
             raise LLMError("LLM_API_KEY is empty")
         if not isinstance(model, str) or not model.strip():
             raise LLMError("LLM_MODEL is empty")
+        if max_tokens is not None and (
+            isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens <= 0
+        ):
+            raise LLMError("max_tokens must be a positive integer")
         try:
             self.base_url = validate_http_url(
                 base_url, allow_path=True, label="OPENAI_BASE_URL"
@@ -73,18 +78,20 @@ class OpenAICompatibleClient:
         self.timeout = float(timeout)
         self.transport = transport or UrllibTransport()
         self.max_response_bytes = int(max_response_bytes)
+        self.max_tokens = max_tokens
 
     def complete(self, system: str, user: str) -> str:
-        payload = json.dumps(
-            {
-                "model": self.model,
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-                "temperature": 0,
-            }
-        ).encode("utf-8")
+        request_body: dict = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "temperature": 0,
+        }
+        if self.max_tokens is not None:
+            request_body["max_tokens"] = self.max_tokens
+        payload = json.dumps(request_body).encode("utf-8")
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
@@ -117,11 +124,123 @@ class OpenAICompatibleClient:
         return content
 
 
+class QuotaLLMClient:
+    """Live LLM wrapper with a hard per-minute and per-UTC-day call budget.
+
+    The planner already treats any LLM exception as "no gap-fill" and falls
+    back to the deterministic parse, so an exhausted quota degrades safely:
+    no request fails, the LLM is simply not consulted. The quota protects
+    against runaway cost if the public web endpoint is abused.
+    """
+
+    is_live = True
+
+    def __init__(
+        self,
+        inner: LLMClient,
+        *,
+        max_calls_per_minute: int,
+        max_calls_per_day: int,
+        clock=None,
+    ):
+        for label, value in (
+            ("max_calls_per_minute", max_calls_per_minute),
+            ("max_calls_per_day", max_calls_per_day),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise LLMError(f"{label} must be a positive integer")
+        if not getattr(inner, "is_live", False):
+            raise LLMError("QuotaLLMClient requires a live inner client")
+        import threading
+        import time
+
+        self.inner = inner
+        self.max_calls_per_minute = max_calls_per_minute
+        self.max_calls_per_day = max_calls_per_day
+        self._clock = clock or time.time
+        self._lock = threading.Lock()
+        self._minute_stamps: list[float] = []
+        self._day: str | None = None
+        self._day_count = 0
+        self.calls_total = 0
+        self.rejected_minute = 0
+        self.rejected_day = 0
+
+    def _reserve(self) -> None:
+        from datetime import datetime, timezone
+
+        with self._lock:
+            now = float(self._clock())
+            cutoff = now - 60.0
+            self._minute_stamps = [stamp for stamp in self._minute_stamps if stamp > cutoff]
+            day = datetime.fromtimestamp(now, tz=timezone.utc).strftime("%Y-%m-%d")
+            if day != self._day:
+                self._day = day
+                self._day_count = 0
+            if len(self._minute_stamps) >= self.max_calls_per_minute:
+                self.rejected_minute += 1
+                raise LLMError("LLM per-minute call quota exceeded")
+            if self._day_count >= self.max_calls_per_day:
+                self.rejected_day += 1
+                raise LLMError("LLM daily call quota exceeded")
+            self._minute_stamps.append(now)
+            self._day_count += 1
+            self.calls_total += 1
+
+    def complete(self, system: str, user: str) -> str:
+        self._reserve()
+        return self.inner.complete(system, user)
+
+    def stats(self) -> dict:
+        from datetime import datetime, timezone
+
+        with self._lock:
+            now = float(self._clock())
+            minute_used = len([s for s in self._minute_stamps if s > now - 60.0])
+            day = datetime.fromtimestamp(now, tz=timezone.utc).strftime("%Y-%m-%d")
+            day_used = self._day_count if day == self._day else 0
+            return {
+                "max_calls_per_minute": self.max_calls_per_minute,
+                "max_calls_per_day": self.max_calls_per_day,
+                "calls_this_minute": minute_used,
+                "calls_today": day_used,
+                "calls_total": self.calls_total,
+                "rejected_minute": self.rejected_minute,
+                "rejected_day": self.rejected_day,
+            }
+
+
+def _env_positive_int(name: str, default: int) -> int:
+    raw = (os.environ.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise LLMError(f"{name} must be a positive integer") from exc
+    if value <= 0:
+        raise LLMError(f"{name} must be a positive integer")
+    return value
+
+
 def get_llm_client() -> LLMClient:
-    """Live client when a key is configured; deterministic mock otherwise."""
+    """Live quota-bounded client when a key is configured; deterministic mock otherwise."""
     api_key = os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY")
     if not api_key:
         return MockLLMClient()
     base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
     model = os.environ.get("LLM_MODEL", "gpt-4o-mini")
-    return OpenAICompatibleClient(api_key=api_key, base_url=base_url, model=model)
+    timeout = float(_env_positive_int("LLM_TIMEOUT_SEC", 30))
+    max_tokens = _env_positive_int("LLM_MAX_TOKENS", 300)
+    inner = OpenAICompatibleClient(
+        api_key=api_key,
+        base_url=base_url,
+        model=model,
+        timeout=timeout,
+        max_tokens=max_tokens,
+    )
+    return QuotaLLMClient(
+        inner,
+        max_calls_per_minute=_env_positive_int("LLM_MAX_CALLS_PER_MINUTE", 20),
+        max_calls_per_day=_env_positive_int("LLM_MAX_CALLS_PER_DAY", 500),
+    )

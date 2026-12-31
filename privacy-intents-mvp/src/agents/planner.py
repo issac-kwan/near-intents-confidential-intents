@@ -148,15 +148,26 @@ class PlannerAgent:
                 "WBNB is treated as wrapped BNB on BNB Chain (BSC) and normalised to BNB."
             )
 
-        # The live LLM is a gap-filler for CORE SWAP PARAMETERS only. It may
-        # never override the deterministic parse or the user's explicit
-        # parameters, may never supply safety-relevant fields (privacy_level,
-        # max_slippage_bps, deadline_sec — deterministic or documented
-        # defaults only), may never introduce tokens outside the supported
-        # list, and is ignored entirely when the input contains
+        # The live LLM is a gap-filler for CORE SWAP PARAMETERS only. It is
+        # consulted only when the deterministic parse plus explicit payload
+        # still lacks a core field (from_token / to_token / amount), which
+        # keeps the deterministic path authoritative, avoids needless LLM
+        # cost/latency, and means complete requests never leave the process.
+        # When called, the LLM may never override the deterministic parse or
+        # the user's explicit parameters, may never supply safety-relevant
+        # fields (privacy_level, max_slippage_bps, deadline_sec — deterministic
+        # or documented defaults only), may never introduce tokens outside the
+        # supported list, and is ignored entirely when the input contains
         # instruction-like text (injection) or conflicting amounts (ambiguity).
         llm_fields: dict = {}
-        if self.llm.is_live and not detect_injection(raw_text):
+        core_missing = any(
+            not (
+                provided.get(field) not in (None, "")
+                or extracted.get(field) not in (None, "")
+            )
+            for field in ("from_token", "to_token", "amount")
+        )
+        if self.llm.is_live and core_missing and not detect_injection(raw_text):
             # Never send quarantined notes (possible PII/secrets) to the LLM.
             if provided:
                 llm_payload = {k: v for k, v in provided.items() if k != "notes"}

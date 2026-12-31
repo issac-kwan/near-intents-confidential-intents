@@ -686,6 +686,32 @@ privacy-intents-mvp/
   signing, idempotency and a separate threat/eval review; it must never become
   a hidden flag on top of the dry-run flow.
 
+## Production readiness (what is ready today)
+
+| Capability | Status | Evidence |
+|---|---|---|
+| **Deterministic privacy middleware** | ✅ **Production-ready** | 243 unit/integration tests (3 skipped live-contract), 101/101 adversarial evals, 14/14 boundary checks, redaction audit PASS, baseline gate PASS, seeded fuzz invariants. |
+| **Fail-closed policy guard** | ✅ **Production-ready** | Local BigInt math, idempotency, per-asset caps, USD budgets, destination rules, frozen/compliance. Every denial is a stable code; no silent fallbacks. |
+| **Redaction by default** | ✅ **Production-ready** | Centralized `src.telemetry.redact()` on all logs, traces, audit bundles, eval reports; negative control in `evals/check_redaction.py`. |
+| **Persistent audit store** | ✅ **Production-ready** | SQLite (WAL) on Railway volume at `/data/trivium.db`, append-only `runs` + `live_actions` with SHA-256 hash chain, 90-day retention, `GET /api/audit/{ref}` with integrity verification. |
+| **Live read-only Agent API dry quotes** | ✅ **Production-ready** | `MVP_MODE=live` / `--agent-api`; fails closed at startup & `/readyz` (503) if `NEAR_INTENTS_AGENT_API_KEY` or `AGENT_ID` missing; never silently falls back to mock. |
+| **Live LLM in production** | ✅ **Production-ready** | `LLM_API_KEY` → `QuotaLLMClient` (20 calls/min, 500/day UTC) wrapping `OpenAICompatibleClient` (hardened stdlib transport, `max_tokens=300`, temp=0). Planner only queries LLM when deterministic parse lacks core fields; injection & quarantined notes always excluded; malformed/error falls back to deterministic parse. |
+| **Live confidential swap (public bounded demo)** | ⚠️ **Opt-in demo** | Behind `MVP_EXECUTION_MODE=live` (default OFF). Single allowlisted preset: 0.1 USDC (Base) → USDT (BSC) on confidential balance. Caps: 0.1 USDC/tx, $1/day, 5 actions/hr, single-flight wallet lock, per-IP 3/min, env kill switch. Idempotency write-ahead, status polling, correlation-id resolution via `.../operations`. All existing dry-run flows untouched. |
+| **SLA & operational visibility** | ✅ **Production-ready** | `/healthz` / `/readyz` / `/api/status` (public), external uptime monitorable, p95 targets documented, rate limits per bucket, known limits explicitly listed. See `docs/SLA.md`. |
+
+> **What is NOT ready / not claimed:** multi-AZ HA, live price oracle, per-user custody/wallet onboarding, commercial support, replay after volume loss. The live swap is a **public bounded demo** with a tiny daily budget — not a general-purpose execution engine.
+
+## HackQuest submission checklist
+
+| Required link | Status |
+|---|---|
+| Project codebase | ✅ https://github.com/issac-kwan/near-intents-confidential-intents |
+| App website (landing + console) | ✅ https://trivium-production-9d19250e.up.railway.app |
+| X post introducing the product | ⏳ To be posted (see `X_POST_DRAFT.md`) |
+| Video pitch (≤ 3 min) | ⏳ To be recorded (see `VIDEO_PITCH_OUTLINE.md`) |
+
+**Explicit nomination:** **Confidential Agents** — the core user flow is a confidential swap on the agent's confidential balance (`confidential: true` enforced by policy and hard-coded in the outbound adapter), demonstrating privacy value by settling on the NEAR private shard instead of public NEAR mainnet.
+
 ## Documentation
 
 - [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) — target users, protected

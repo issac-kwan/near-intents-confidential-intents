@@ -42,15 +42,23 @@ import hmac
 import json
 import math
 import os
+import re
 import sys
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from src import config, observability, telemetry, token_catalog
 from src.agents.firewall import sanitize_intent
+from src.audit_store import (
+    AUDIT_REF_RE,
+    DEFAULT_RETENTION_DAYS,
+    AuditStore,
+    AuditStoreError,
+)
 from src.exporters import render_audit
 from src.llm_client import get_llm_client
 from src.models import Intent
@@ -62,7 +70,27 @@ WARN_ACTIONS = {"sanitize", "original", "cancel"}
 DEFAULT_MAX_WORKERS = 4
 DEFAULT_REQUEST_DEADLINE_SEC = 60.0
 DEFAULT_RATE_LIMIT_PER_MINUTE = 120
+DEFAULT_LIVE_RATE_LIMIT_PER_MINUTE = 6
+DEFAULT_AUDIT_DB = "data/trivium.db"
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+_AUDIT_REF_FULL_RE = re.compile(AUDIT_REF_RE)
+
+# Public SLA targets. They are deliberately modest and honest for a single
+# Railway service backed by a SQLite volume; see docs/SLA.md.
+SLA_TARGETS = {
+    "availability_monthly_pct": 99.5,
+    "p95_latency_ms": {
+        "pipeline_readonly": 5000,
+        "pipeline_live_llm": 15000,
+        "live_quote": 6000,
+        "live_status": 2500,
+    },
+    "audit_write": "synchronous-before-response",
+    "live_audit": "write-ahead-before-dispatch",
+    "live_availability": "best-effort demo budget; 429/503 when exhausted or upstream is unavailable",
+    "rpo_audit": "<= 5 minutes (SQLite WAL on persistent volume)",
+    "rto": "single instance redeploy; volume reattached automatically",
+}
 INTENT_FIELDS = (
     "from_token",
     "to_token",
@@ -82,6 +110,17 @@ class WebBusyError(RuntimeError):
 
 class WebTimeoutError(RuntimeError):
     """A pipeline run exceeded the server-side request deadline."""
+
+
+class _HttpReject(Exception):
+    """Internal control-flow exception for safe 4xx responses."""
+
+    def __init__(self, status: int, message: str, code: str | None = None, headers=None):
+        super().__init__(message)
+        self.status = int(status)
+        self.message = message
+        self.code = code or "BAD_REQUEST"
+        self.headers = headers or {}
 
 
 class RateLimiter:
@@ -172,6 +211,19 @@ def build_web_adapter(mode: str):
     raise ValueError(f"unknown web mode: {mode!r}")
 
 
+def _env_positive_int(name: str, default: int) -> int:
+    raw = (os.environ.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a positive integer") from exc
+    if value <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+    return value
+
+
 class WebApp:
     """Framework-free application object shared by the HTTP handler and tests."""
 
@@ -184,7 +236,11 @@ class WebApp:
         max_workers: int = DEFAULT_MAX_WORKERS,
         request_deadline_sec: float = DEFAULT_REQUEST_DEADLINE_SEC,
         rate_limit_per_minute: int = DEFAULT_RATE_LIMIT_PER_MINUTE,
+        live_rate_limit_per_minute: int = DEFAULT_LIVE_RATE_LIMIT_PER_MINUTE,
         auth_token: str | None = None,
+        audit_store: AuditStore | None = None,
+        audit_retention_days: int = DEFAULT_RETENTION_DAYS,
+        live_executor=None,
     ):
         self.adapter = adapter or create_adapter("mock")
         self.llm = llm or get_llm_client()
@@ -209,6 +265,22 @@ class WebApp:
         self.max_workers = max_workers
         self.request_deadline_sec = float(request_deadline_sec)
         self.rate_limiter = RateLimiter(rate_limit_per_minute)
+        self.live_rate_limiter = RateLimiter(live_rate_limit_per_minute)
+        self._owns_audit_store = audit_store is None
+        self.audit_store = (
+            audit_store
+            if audit_store is not None
+            else AuditStore(":memory:", retention_days=audit_retention_days)
+        )
+        # Live execution is strictly opt-in: the default WebApp is dry-run only.
+        self.live_executor = live_executor
+        self._commit = (
+            os.environ.get("RAILWAY_GIT_COMMIT_SHA")
+            or os.environ.get("MVP_BUILD_SHA")
+            or "dev"
+        ).strip() or "dev"
+        self._started_ts = time.time()
+        self._started_mono = time.monotonic()
         self._executor = ThreadPoolExecutor(
             max_workers=max_workers, thread_name_prefix="pipeline"
         )
@@ -219,21 +291,60 @@ class WebApp:
         if not self._closed:
             self._closed = True
             self._executor.shutdown(wait=False, cancel_futures=True)
+            if self._owns_audit_store:
+                self.audit_store.close()
+
+    def wait_idle(self, timeout: float = 5.0) -> bool:
+        """Wait until no pipeline worker is active (probe only; never blocks work)."""
+        deadline = time.monotonic() + float(timeout)
+        while time.monotonic() < deadline:
+            if self._slots.acquire(blocking=False):
+                self._slots.release()
+                return True
+            time.sleep(0.005)
+        return False
 
     def mode_info(self) -> dict:
         adapter_mode = getattr(self.adapter, "mode", "mock")
-        live_read_only = adapter_mode == LIVE_ADAPTER_MODE or adapter_mode.startswith("agent_api")
+        live_enabled = bool(
+            self.live_executor is not None
+            and getattr(self.live_executor, "enabled", False)
+        )
+        live_read_only = (
+            adapter_mode == LIVE_ADAPTER_MODE or adapter_mode.startswith("agent_api")
+        ) and not live_enabled
+        if live_enabled:
+            label = "LIVE DEMO ENABLED — grant-bounded capped swaps; dry-run by default otherwise"
+            mode_label = "LIVE"
+        else:
+            label = "DRY-RUN ONLY — no live trades are ever submitted"
+            mode_label = "LIVE READ-ONLY" if live_read_only else "MOCK"
         return {
             "llm": "live" if getattr(self.llm, "is_live", False) else "mock",
             "adapter": adapter_mode,
             "adapter_mode": adapter_mode,
-            "execution": "dry_run_only",
-            "execution_mode": "dry_run_only",
-            "live_execution": False,
+            "execution": "live" if live_enabled else "dry_run_only",
+            "execution_mode": "live" if live_enabled else "dry_run_only",
+            "live_execution": live_enabled,
             "live_read_only": bool(live_read_only),
-            "mode_label": "LIVE READ-ONLY" if live_read_only else "MOCK",
-            "label": "DRY-RUN ONLY — no live trades are ever submitted",
+            "mode_label": mode_label,
+            "label": label,
         }
+
+    def _live_readiness(self) -> dict:
+        if self.live_executor is None:
+            return {"enabled": False, "ready": True, "reasons": []}
+        try:
+            reported = self.live_executor.readiness()
+            if not isinstance(reported, dict):
+                return {"enabled": True, "ready": False, "reasons": ["live_readiness_malformed"]}
+            return {
+                "enabled": bool(reported.get("enabled", True)),
+                "ready": bool(reported.get("ready", False)),
+                "reasons": list(reported.get("reasons", [])),
+            }
+        except Exception:  # noqa: BLE001 — readiness must fail closed
+            return {"enabled": True, "ready": False, "reasons": ["live_readiness_error"]}
 
     def readiness(self) -> dict:
         """Liveness/readiness split: local config check, no network call."""
@@ -261,10 +372,42 @@ class WebApp:
                     "mode": adapter_mode,
                     "reasons": ["adapter_readiness_error"],
                 }
+        audit_ready = self.audit_store.ready()
+        audit_state = {
+            "ready": audit_ready,
+            "backend": "sqlite",
+            "persistent": not getattr(self.audit_store, "is_memory", True),
+            "reasons": [] if audit_ready else ["audit_store_unavailable"],
+        }
+        live_state = self._live_readiness()
+        ready = bool(adapter_state["ready"] and audit_state["ready"] and live_state["ready"])
         return {
-            "ready": bool(adapter_state["ready"]),
+            "ready": ready,
             "mode": self.mode_info(),
             "adapter": adapter_state,
+            "audit_store": audit_state,
+            "live": live_state,
+        }
+
+    def live_config(self) -> dict:
+        """Public, secret-free live-execution status/caps for config + status."""
+        if self.live_executor is None:
+            return {"enabled": False}
+        try:
+            return self.live_executor.public_config()
+        except Exception:  # noqa: BLE001 — config must never fail open
+            return {"enabled": False, "ready": False, "reasons": ["live_config_error"]}
+
+    def sla_payload(self) -> dict:
+        return {
+            "targets": dict(SLA_TARGETS),
+            "retention_days": self.audit_store.retention_days,
+            "rate_limits": {
+                "pipeline_per_minute_per_ip": self.rate_limiter.limit,
+                "live_per_minute_per_ip": self.live_rate_limiter.limit,
+            },
+            "audit_backend": "sqlite",
+            "status_url": "/api/status",
         }
 
     def config_payload(self) -> dict:
@@ -283,8 +426,16 @@ class WebApp:
             },
             # Public, secret-free catalog metadata for chain/pair badges. Mock
             # prices are placeholders; BSC asset IDs are verified preflight
-            # assets; live execution is never enabled from this UI.
+            # assets. Live swap execution is off unless explicitly configured.
             "catalog": token_catalog.catalog_payload(),
+            "audit": {
+                "backend": "sqlite",
+                "persistent": not getattr(self.audit_store, "is_memory", True),
+                "retention_days": self.audit_store.retention_days,
+                "lookup_path": "/api/audit/{audit_ref}",
+            },
+            "sla": self.sla_payload(),
+            "live": self.live_config(),
             "verification": {
                 "adapter": mode["adapter"],
                 "adapter_mode": mode["adapter_mode"],
@@ -295,7 +446,7 @@ class WebApp:
                     if not mode["live_read_only"]
                     else "not_used_live_read_only"
                 ),
-                "live_execution": False,
+                "live_execution": bool(mode["live_execution"]),
                 "assets": "verified_preflight",
                 "dry_quotes": "dry_run_read_only" if mode["live_read_only"] else "dry_run_only",
             },
@@ -448,8 +599,170 @@ class WebApp:
             final_status=result.final_status,
             duration_ms=round((time.perf_counter() - started) * 1000, 2),
         )
-        # Everything returned to the browser passes the redaction layer.
-        return telemetry.redact(payload)
+        # Everything returned to the browser passes the redaction layer, and
+        # the redacted response is what gets persisted as the audit bundle.
+        payload = telemetry.redact(payload)
+        payload.update(self._persist_run(payload, kind="pipeline"))
+        return payload
+
+    def _persist_run(self, payload: dict, *, kind: str = "pipeline") -> dict:
+        """Persist the redacted run bundle; never raises to the request path."""
+        mode = payload.get("mode") if isinstance(payload.get("mode"), dict) else {}
+        try:
+            ref = self.audit_store.append_run(
+                str(payload.get("request_id") or observability.new_request_id()),
+                payload,
+                kind=kind,
+                decision=payload.get("decision") or payload.get("final_status"),
+                final_status=payload.get("final_status"),
+                execution_mode=mode.get("execution_mode") or mode.get("execution"),
+                mode=mode,
+            )
+        except Exception:  # noqa: BLE001 — dry-run responses still succeed, flagged as unpersisted
+            observability.log_event(
+                "audit_persist_failed",
+                level="error",
+                request_id=payload.get("request_id"),
+                kind=kind,
+            )
+            return {
+                "audit_ref": None,
+                "audit_sha256": None,
+                "audit_entry_hash": None,
+                "audit_persisted": False,
+            }
+        # Expose a 128-bit fingerprint (32 hex) so the response never carries a
+        # bare 64-hex string (indistinguishable from a NEAR account id to the
+        # central redaction layer). Full digests stay in /api/audit/{ref}.
+        return {
+            "audit_ref": ref["audit_ref"],
+            "audit_sha256": ref["audit_sha256"][:32],
+            "audit_entry_hash": ref["audit_entry_hash"][:32],
+            "audit_persisted": True,
+        }
+
+    def get_audit(self, audit_ref: str) -> dict | None:
+        """Look up a stored, redacted audit bundle (hash verified on read)."""
+        if not isinstance(audit_ref, str) or not _AUDIT_REF_FULL_RE.match(audit_ref):
+            return None
+        try:
+            return self.audit_store.get_run(audit_ref)
+        except AuditStoreError:
+            return None
+
+    def status_payload(self) -> dict:
+        """Public operational status: modes, readiness, audit stats, SLA targets."""
+        ready = self.readiness()
+        try:
+            stats = self.audit_store.stats()
+        except AuditStoreError:
+            stats = None
+        return {
+            "status": "operational" if ready["ready"] else "degraded",
+            "ready": ready["ready"],
+            "version": self._commit[:12],
+            "started_at": datetime.fromtimestamp(self._started_ts, tz=timezone.utc).isoformat(
+                timespec="seconds"
+            ),
+            "uptime_sec": round(max(0.0, time.monotonic() - self._started_mono), 1),
+            "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "mode": self.mode_info(),
+            "components": {
+                "adapter": ready["adapter"],
+                "audit_store": ready["audit_store"],
+                "live": ready["live"],
+                "llm": {
+                    "mode": "live" if getattr(self.llm, "is_live", False) else "mock",
+                    **(
+                        {"quota": self.llm.stats()}
+                        if callable(getattr(self.llm, "stats", None))
+                        else {}
+                    ),
+                },
+            },
+            "audit": stats,
+            "live": self.live_config(),
+            "sla": self.sla_payload(),
+        }
+
+    # ── opt-in live execution endpoints (delegated to LiveExecutor) ───────────
+
+    def _live_dispatch(self, method: str, /, **kwargs) -> dict:
+        executor = self.live_executor
+        if executor is None or not getattr(executor, "enabled", False):
+            return {
+                "_http_status": 503,
+                "error": "live execution is not enabled on this deployment",
+                "code": "LIVE_NOT_ENABLED",
+            }
+        try:
+            return getattr(executor, method)(**kwargs)
+        except Exception as exc:  # noqa: BLE001 — map fail-closed executor errors
+            code = getattr(exc, "code", None)
+            if isinstance(code, str) and code:
+                result: dict = {
+                    "_http_status": int(getattr(exc, "http_status", 400)),
+                    "error": str(getattr(exc, "message", "live request refused")),
+                    "code": code,
+                }
+                retry_after = getattr(exc, "retry_after", None)
+                if retry_after:
+                    result["_retry_after"] = retry_after
+                return result
+            observability.log_event(
+                "live_executor_failed",
+                level="error",
+                request_id=kwargs.get("request_id"),
+                method=method,
+                error_type=type(exc).__name__,
+            )
+            return {
+                "_http_status": 503,
+                "error": "live execution is temporarily unavailable",
+                "code": "LIVE_UNAVAILABLE",
+            }
+
+    def live_quote(
+        self, payload: dict, *, client_key: str = "", request_id: str | None = None
+    ) -> dict:
+        preset_id = payload.get("preset_id")
+        if preset_id is not None and not isinstance(preset_id, str):
+            raise ValueError("preset_id must be a string")
+        result = self._live_dispatch(
+            "quote", preset_id=preset_id or "", request_id=request_id
+        )
+        return telemetry.redact(result)
+
+    def live_execute(
+        self, payload: dict, *, client_key: str = "", request_id: str | None = None
+    ) -> dict:
+        quote_id = payload.get("quote_id")
+        confirm = payload.get("confirm")
+        idempotency_key = payload.get("idempotency_key")
+        if not isinstance(quote_id, str) or not quote_id.strip():
+            raise ValueError("quote_id is required")
+        if confirm is not True:
+            raise ValueError("confirm must be true to submit a live swap")
+        if idempotency_key is not None and not isinstance(idempotency_key, str):
+            raise ValueError("idempotency_key must be a string")
+        result = self._live_dispatch(
+            "execute",
+            quote_id=quote_id.strip(),
+            confirm=True,
+            idempotency_key=idempotency_key,
+            request_id=request_id,
+        )
+        return telemetry.redact(result)
+
+    def live_status(
+        self, *, correlation_id: str = "", idempotency_key: str = ""
+    ) -> dict:
+        result = self._live_dispatch(
+            "status",
+            correlation_id=correlation_id,
+            idempotency_key=idempotency_key,
+        )
+        return telemetry.redact(result)
 
     def run(
         self,
@@ -888,31 +1201,85 @@ class WebHandler(BaseHTTPRequestHandler):
         started = time.perf_counter()
         path = urlsplit(self.path).path
         status = 404
-        if path == "/":
-            status = 200
-            self._send(200, PAGE_HTML.encode("utf-8"), "text/html; charset=utf-8")
-        elif path == "/api/config":
-            if not self._require_auth():
-                return
-            status = 200
-            self._send_json(200, self.app.config_payload())
-        elif path in ("/healthz", "/livez"):
-            status = 200
-            self._send_json(200, {"ok": True})
-        elif path == "/readyz":
-            ready = self.app.readiness()
-            status = 200 if ready["ready"] else 503
-            self._send_json(status, ready)
-        else:
-            self._send_json(404, {"error": "not found"})
-        observability.log_event(
-            "http_request",
-            request_id=self._request_id,
-            method="GET",
-            path=path,
-            status=status,
-            duration_ms=round((time.perf_counter() - started) * 1000, 2),
-        )
+        try:
+            if path == "/":
+                status = 200
+                self._send(200, PAGE_HTML.encode("utf-8"), "text/html; charset=utf-8")
+            elif path == "/api/config":
+                if not self._require_auth():
+                    return
+                status = 200
+                self._send_json(200, self.app.config_payload())
+            elif path in ("/healthz", "/livez"):
+                status = 200
+                self._send_json(200, {"ok": True})
+            elif path == "/readyz":
+                ready = self.app.readiness()
+                status = 200 if ready["ready"] else 503
+                self._send_json(status, ready)
+            elif path == "/api/status":
+                status = 200
+                self._send_json(200, self.app.status_payload())
+            elif path.startswith("/api/audit/"):
+                if not self._require_auth():
+                    return
+                audit_ref = path[len("/api/audit/"):]
+                record = self.app.get_audit(audit_ref)
+                if record is None:
+                    status = 404
+                    self._send_json(404, {"error": "audit record not found"})
+                else:
+                    status = 200
+                    self._send_json(200, record)
+            elif path == "/api/live/status":
+                if not self._require_auth():
+                    return
+                query = parse_qs(urlsplit(self.path).query)
+                correlation_id = (query.get("correlation_id") or [""])[0]
+                idempotency_key = (query.get("idempotency_key") or [""])[0]
+                result = self.app.live_status(
+                    correlation_id=correlation_id,
+                    idempotency_key=idempotency_key,
+                )
+                status = int(result.pop("_http_status", 200))
+                self._send_json(status, result)
+            else:
+                self._send_json(404, {"error": "not found"})
+        except Exception:  # noqa: BLE001 — never leak internals to the browser
+            if status == 404:
+                status = 500
+                self._send_json(500, {"error": "internal error"})
+        finally:
+            observability.log_event(
+                "http_request",
+                request_id=self._request_id,
+                method="GET",
+                path=path,
+                status=status,
+                duration_ms=round((time.perf_counter() - started) * 1000, 2),
+            )
+
+    def _read_json_body(self) -> dict:
+        """Parse the JSON request body or raise _HttpReject (status + safe error)."""
+        content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if content_type != "application/json":
+            raise _HttpReject(415, "Content-Type must be application/json")
+        try:
+            length = int(self.headers.get("Content-Length") or "")
+        except ValueError as exc:
+            raise _HttpReject(400, "Content-Length is required") from exc
+        if length <= 0:
+            raise _HttpReject(400, "request body is required")
+        if length > MAX_BODY_BYTES:
+            raise _HttpReject(413, "request body is too large")
+        raw = self.rfile.read(length)
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise _HttpReject(400, "request body must be valid JSON") from exc
+        if not isinstance(payload, dict):
+            raise _HttpReject(400, "request body must be a JSON object")
+        return payload
 
     def do_POST(self) -> None:  # noqa: N802 — http.server naming
         self._request_id = observability.new_request_id()
@@ -930,13 +1297,18 @@ class WebHandler(BaseHTTPRequestHandler):
                 duration_ms=round((time.perf_counter() - started) * 1000, 2),
             )
 
-        if path != "/api/run":
+        if path not in ("/api/run", "/api/live/quote", "/api/live/execute"):
             self._send_json(404, {"error": "not found"})
             finish()
             return
 
         client_key = (self.client_address[0] if self.client_address else "unknown") or "unknown"
-        retry_after = self.app.rate_limiter.check(client_key)
+        limiter = (
+            self.app.live_rate_limiter
+            if path.startswith("/api/live/")
+            else self.app.rate_limiter
+        )
+        retry_after = limiter.check(client_key)
         if retry_after > 0:
             status = 429
             observability.log_event(
@@ -948,7 +1320,7 @@ class WebHandler(BaseHTTPRequestHandler):
             )
             self._send_json(
                 429,
-                {"error": "rate limit exceeded"},
+                {"error": "rate limit exceeded", "code": "RATE_LIMITED"},
                 {"Retry-After": str(int(math.ceil(retry_after)))},
             )
             finish()
@@ -959,72 +1331,55 @@ class WebHandler(BaseHTTPRequestHandler):
             finish()
             return
 
-        content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-        if content_type != "application/json":
-            status = 415
-            self._send_json(415, {"error": "Content-Type must be application/json"})
-            finish()
-            return
         try:
-            length = int(self.headers.get("Content-Length") or "")
-        except ValueError:
-            status = 400
-            self._send_json(400, {"error": "Content-Length is required"})
+            try:
+                payload = self._read_json_body()
+            except _HttpReject as exc:
+                status = exc.status
+                self._send_json(exc.status, {"error": exc.message, "code": exc.code}, exc.headers)
+                return
+            try:
+                if path == "/api/run":
+                    result = self.app.run_bounded(
+                        payload.get("input"),
+                        policy=payload.get("policy"),
+                        warn_action=payload.get("warn_action"),
+                        request_id=self._request_id,
+                    )
+                    status = 200
+                elif path == "/api/live/quote":
+                    result = self.app.live_quote(
+                        payload, client_key=client_key, request_id=self._request_id
+                    )
+                    status = int(result.pop("_http_status", 200))
+                else:
+                    result = self.app.live_execute(
+                        payload, client_key=client_key, request_id=self._request_id
+                    )
+                    status = int(result.pop("_http_status", 200))
+            except ValueError as exc:
+                status = 400
+                self._send_json(400, {"error": telemetry.redact_text(str(exc))})
+                return
+            except WebBusyError as exc:
+                status = 503
+                self._send_json(503, {"error": str(exc)}, {"Retry-After": "1"})
+                return
+            except WebTimeoutError as exc:
+                status = 504
+                self._send_json(504, {"error": str(exc)})
+                return
+            except Exception:  # noqa: BLE001 — never leak internals to the browser
+                status = 500
+                self._send_json(500, {"error": "internal error while processing the request"})
+                return
+            extra = {}
+            retry_after_header = result.pop("_retry_after", None) if isinstance(result, dict) else None
+            if retry_after_header:
+                extra["Retry-After"] = str(retry_after_header)
+            self._send_json(status, result, extra or None)
+        finally:
             finish()
-            return
-        if length <= 0:
-            status = 400
-            self._send_json(400, {"error": "request body is required"})
-            finish()
-            return
-        if length > MAX_BODY_BYTES:
-            status = 413
-            self._send_json(413, {"error": "request body is too large"})
-            finish()
-            return
-        raw = self.rfile.read(length)
-        try:
-            payload = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            status = 400
-            self._send_json(400, {"error": "request body must be valid JSON"})
-            finish()
-            return
-        if not isinstance(payload, dict):
-            status = 400
-            self._send_json(400, {"error": "request body must be a JSON object"})
-            finish()
-            return
-        try:
-            result = self.app.run_bounded(
-                payload.get("input"),
-                policy=payload.get("policy"),
-                warn_action=payload.get("warn_action"),
-                request_id=self._request_id,
-            )
-        except ValueError as exc:
-            status = 400
-            self._send_json(400, {"error": telemetry.redact_text(str(exc))})
-            finish()
-            return
-        except WebBusyError as exc:
-            status = 503
-            self._send_json(503, {"error": str(exc)}, {"Retry-After": "1"})
-            finish()
-            return
-        except WebTimeoutError as exc:
-            status = 504
-            self._send_json(504, {"error": str(exc)})
-            finish()
-            return
-        except Exception:  # noqa: BLE001 — never leak internals to the browser
-            status = 500
-            self._send_json(500, {"error": "internal error while running the pipeline"})
-            finish()
-            return
-        status = 200
-        self._send_json(200, result)
-        finish()
 
 
 def make_server(host: str, port: int, app: WebApp) -> ThreadingHTTPServer:
@@ -1073,10 +1428,22 @@ def main() -> None:
         help=f"requests per minute per client IP (default: {DEFAULT_RATE_LIMIT_PER_MINUTE})",
     )
     parser.add_argument(
+        "--live-rate-limit",
+        type=int,
+        default=DEFAULT_LIVE_RATE_LIMIT_PER_MINUTE,
+        help=f"live quote/execute requests per minute per client IP "
+        f"(default: {DEFAULT_LIVE_RATE_LIMIT_PER_MINUTE})",
+    )
+    parser.add_argument(
+        "--audit-db",
+        default=None,
+        help=f"SQLite audit store path (or MVP_AUDIT_DB; default: {DEFAULT_AUDIT_DB})",
+    )
+    parser.add_argument(
         "--auth-token",
         default=None,
-        help="bearer token required for /api/config and /api/run (or MVP_WEB_AUTH_TOKEN); "
-        "required when binding off-loopback",
+        help="bearer token required for /api/config, /api/run, /api/audit and live "
+        "endpoints (or MVP_WEB_AUTH_TOKEN); required when binding off-loopback",
     )
     args = parser.parse_args()
 
@@ -1110,19 +1477,44 @@ def main() -> None:
             )
             sys.exit(2)
 
-    app = WebApp(
-        adapter=adapter,
-        default_profile=args.policy,
-        max_workers=args.max_workers,
-        request_deadline_sec=args.request_deadline,
-        rate_limit_per_minute=args.rate_limit,
-        auth_token=auth_token,
+    audit_db = (
+        args.audit_db
+        if args.audit_db is not None
+        else os.environ.get("MVP_AUDIT_DB", DEFAULT_AUDIT_DB)
     )
+    audit_db = (audit_db or DEFAULT_AUDIT_DB).strip()
+    if audit_db != ":memory:" and not os.path.isabs(audit_db):
+        audit_db = os.path.join(os.path.dirname(os.path.abspath(__file__)), audit_db)
+    try:
+        retention_days = _env_positive_int("MVP_AUDIT_RETENTION_DAYS", DEFAULT_RETENTION_DAYS)
+        audit_store = AuditStore(audit_db, retention_days=retention_days)
+        purged = audit_store.purge()
+    except (ValueError, AuditStoreError) as exc:
+        print(f"Audit store FAILED CLOSED: {exc}", file=sys.stderr)
+        sys.exit(2)
+
+    try:
+        app = WebApp(
+            adapter=adapter,
+            default_profile=args.policy,
+            max_workers=args.max_workers,
+            request_deadline_sec=args.request_deadline,
+            rate_limit_per_minute=args.rate_limit,
+            live_rate_limit_per_minute=args.live_rate_limit,
+            auth_token=auth_token,
+            audit_store=audit_store,
+            audit_retention_days=retention_days,
+        )
+    except Exception as exc:  # noqa: BLE001 — startup config must fail closed
+        print(f"Failed to initialize web app: {type(exc).__name__}: {exc}", file=sys.stderr)
+        audit_store.close()
+        sys.exit(2)
     server = make_server(args.host, args.port, app)
     mode = app.mode_info()
     print(
         f"Serving http://{args.host}:{args.port} · mode={mode['mode_label']} · LLM={mode['llm']} · "
-        f"adapter_mode={mode['adapter_mode']} · execution_mode={mode['execution_mode']} (no live trades) · "
+        f"adapter_mode={mode['adapter_mode']} · execution_mode={mode['execution_mode']} · "
+        f"audit_db={audit_db} (retention {retention_days}d, purged {purged}) · "
         f"max_workers={app.max_workers} · deadline={app.request_deadline_sec:g}s · "
         f"auth={'on' if app.auth_token else 'off (loopback only)'}"
     )
@@ -1133,6 +1525,7 @@ def main() -> None:
     finally:
         server.server_close()
         app.close()
+        audit_store.close()
 
 
 if __name__ == "__main__":

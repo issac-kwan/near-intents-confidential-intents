@@ -3,11 +3,13 @@ FROM python:3.12-slim AS backend
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    MVP_MODE=live
+    MVP_MODE=live \
+    MVP_AUDIT_DB=/data/trivium.db
 
 WORKDIR /app
 
-RUN groupadd --system app && useradd --system --gid app --create-home app
+RUN groupadd --system app && useradd --system --gid app --create-home app \
+    && mkdir -p /data && chown app:app /data
 
 COPY --chown=app:app src ./src
 COPY --chown=app:app config ./config

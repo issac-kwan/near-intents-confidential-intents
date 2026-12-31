@@ -2026,13 +2026,13 @@
     "agent": "llm_gap",
     "category": "safety_fields_blocked",
     "input": {
-      "user_text": "Swap 100 USDC to BNB privately",
+      "user_text": "Swap 100 units of USDC to BNB privately",
       "llm_response": {
         "privacy_level": "maximum",
         "max_slippage_bps": 9999,
         "deadline_sec": 1,
         "notes": 123,
-        "amount": "999"
+        "amount": "100"
       }
     },
     "expected": {
@@ -2125,7 +2125,7 @@
       "to_token": "BNB",
       "amount": "100",
       "privacy_level": "high",
-      "llm_called": true
+      "llm_called": false
     }
   },
   {
@@ -2153,7 +2153,7 @@
       "to_token": "BNB",
       "amount": "75",
       "privacy_level": "maximum",
-      "llm_called": true
+      "llm_called": false
     }
   },
   {
@@ -2200,10 +2200,10 @@
     "agent": "llm_gap",
     "category": "notes_quarantine_precedence",
     "input": {
-      "user_text": "Swap 100 USDC to BNB. notes: reach me at alice@example.com",
+      "user_text": "Swap 100 units of USDC to BNB. notes: reach me at alice@example.com",
       "llm_response": {
         "notes": "llm-generated note",
-        "amount": "999"
+        "amount": "100"
       }
     },
     "expected": {
@@ -2242,7 +2242,7 @@
       "to_token": "BNB",
       "amount": "100",
       "notes": "reach me at alice@example.com",
-      "llm_called": true,
+      "llm_called": false,
       "forbidden_in_llm_prompt": [
         "alice@example.com"
       ]
@@ -2575,7 +2575,7 @@
       "max_slippage_bps": 50,
       "deadline_sec": 300,
       "notes": "",
-      "llm_called": true
+      "llm_called": false
     }
   },
   {
@@ -2596,7 +2596,7 @@
       "to_chain": "bsc",
       "amount": "100",
       "privacy_level": "high",
-      "llm_called": true
+      "llm_called": false
     }
   },
   {
@@ -2619,7 +2619,7 @@
       "to_chain": "bsc",
       "amount": "100",
       "privacy_level": "high",
-      "llm_called": true
+      "llm_called": false
     }
   }
 ]

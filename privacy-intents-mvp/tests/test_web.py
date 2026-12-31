@@ -528,6 +528,8 @@ class WebSecurityAndFailureHttpTests(unittest.TestCase):
             self.assertIn("deadline", json.loads(body)["error"])
             adapter.release.set()
             self.assertTrue(adapter.finished.wait(timeout=2))
+            # Let the timed-out worker finish its tail (audit write, slot release).
+            self.assertTrue(app.wait_idle(timeout=2))
 
             # Now block a request and hit the server concurrently -> 503.
             app.request_deadline_sec = 5.0
