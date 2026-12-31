@@ -2,8 +2,8 @@
 # Run: railway login → railway init → railway up
 
 [build]
-builder = "docker"
-dockerfilePath = "privacy-intents-mvp/Dockerfile"
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # BACKEND SERVICE — Python web.py --agent-api (read-only dry quotes)

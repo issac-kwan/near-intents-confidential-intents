@@ -63,6 +63,15 @@ else
     railway init --name "confidential-intents-guard"
 fi
 
+# Create services first (if they don't exist)
+echo ""
+echo "🔧 Creating BACKEND service..."
+railway service create backend --dockerfile privacy-intents-mvp/Dockerfile --target backend 2>/dev/null || echo "   (service may already exist)"
+
+echo ""
+echo "🔧 Creating FRONTEND service..."
+railway service create frontend --dockerfile privacy-intents-mvp/Dockerfile --target frontend 2>/dev/null || echo "   (service may already exist)"
+
 # Deploy backend first
 echo ""
 echo "📦 Deploying BACKEND service (target: backend)..."
@@ -70,7 +79,7 @@ railway up --service backend --detach
 
 echo ""
 echo "⏳ Waiting for backend to be ready..."
-sleep 10
+sleep 15
 
 # Deploy frontend
 echo ""
