@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1
+FROM python:3.12-slim AS backend
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    MVP_MODE=live
+
+WORKDIR /app
+
+RUN groupadd --system app && useradd --system --gid app --create-home app
+
+COPY --chown=app:app src ./src
+COPY --chown=app:app config ./config
+COPY --chown=app:app web.py run_demo.py ./
+
+USER app
+EXPOSE 8765
+
+HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
+  CMD python3 -c "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8765/readyz', timeout=2).status == 200 else 1)"
+
+CMD ["python3", "web.py", "--agent-api", "--host", "0.0.0.0", "--port", "8765"]

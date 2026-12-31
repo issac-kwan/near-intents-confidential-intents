@@ -1,0 +1,31 @@
+# syntax=docker/dockerfile:1
+
+# ── frontend build ───────────────────────────────────────────────────────────
+FROM node:20-alpine AS frontend-build
+
+WORKDIR /app
+
+COPY web-ui/package.json web-ui/package-lock.json ./
+RUN npm ci
+
+COPY web-ui ./
+RUN npm run build
+
+# ── frontend runtime ─────────────────────────────────────────────────────────
+FROM node:20-alpine AS frontend
+
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1
+
+WORKDIR /app
+
+COPY --from=frontend-build --chown=node:node /app/package.json ./package.json
+COPY --from=frontend-build --chown=node:node /app/node_modules ./node_modules
+COPY --from=frontend-build --chown=node:node /app/.next ./.next
+COPY --from=frontend-build --chown=node:node /app/public ./public
+COPY --from=frontend-build --chown=node:node /app/next.config.ts ./next.config.ts
+
+USER node
+EXPOSE 3000
+
+CMD ["npm", "run", "start", "--", "-H", "0.0.0.0", "-p", "3000"]
