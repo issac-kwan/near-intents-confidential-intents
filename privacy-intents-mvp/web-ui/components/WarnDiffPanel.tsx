@@ -60,35 +60,35 @@ export function WarnDiffPanel({
     <section
       aria-labelledby="warn-review-heading"
       aria-live="polite"
-      className="drawer-rail animate-fade-up relative overflow-hidden rounded-xl border border-amber-400/25 bg-[linear-gradient(135deg,rgba(245,158,11,0.07),rgba(7,10,17,0.88)_42%,rgba(7,10,17,0.94))] shadow-[0_30px_70px_-40px_rgba(0,0,0,0.95)] backdrop-blur-sm"
+      className="drawer-rail animate-fade-up relative overflow-hidden rounded-xl border border-warning/25 bg-surface backdrop-blur-sm"
     >
       <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/70 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-warning/60 to-transparent"
         aria-hidden="true"
       />
       <div className="p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-2.5 pl-2">
-            <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-400/25 bg-amber-500/10">
-              <ShieldAlert className="h-4 w-4 text-amber-300" aria-hidden="true" />
+            <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-warning/25 bg-warning/10">
+              <ShieldAlert className="h-4 w-4 text-warning" aria-hidden="true" />
             </div>
             <div>
-              <p className="font-mono text-[9px] tracking-[0.16em] text-amber-300/80 uppercase">
+              <p className="font-mono text-[9px] tracking-[0.16em] text-warning uppercase">
                 Human approval gate · WARN
               </p>
               <h2
                 id="warn-review-heading"
-                className="mt-0.5 text-sm font-semibold tracking-tight text-amber-50"
+                className="mt-0.5 text-sm font-semibold tracking-tight text-warning"
               >
                 Review the diff before any quote is fetched
               </h2>
-              <p className="mt-0.5 text-[11px] text-amber-100/55">
+              <p className="mt-0.5 text-[11px] text-warning">
                 Compare the original intent with the auto-sanitized version, then approve or cancel.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="route-chip mono-num rounded-md px-2 py-1 text-[10px] text-zinc-300">
+            <span className="route-chip mono-num rounded-md px-2 py-1 text-[10px] text-secondary">
               {changedRows.length} field{changedRows.length === 1 ? "" : "s"} changed
             </span>
             <StatusBadge tone="amber">
@@ -99,19 +99,19 @@ export function WarnDiffPanel({
 
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           {review.reasons?.length ? (
-            <div className="rounded-lg border border-amber-400/15 bg-amber-500/[0.04] p-3">
-              <p className="font-mono text-[10px] font-semibold tracking-[0.12em] text-amber-200/80 uppercase">
+            <div className="rounded-lg border border-warning/15 bg-warning/10 p-3">
+              <p className="font-mono text-[10px] font-semibold tracking-[0.12em] text-warning uppercase">
                 Triggered reasons
               </p>
               <ul className="mt-1.5 space-y-1.5">
                 {review.reasons.map((reason, index) => (
                   <li
                     key={index}
-                    className="flex gap-2 text-[11px] leading-relaxed text-amber-50/85"
+                    className="flex gap-2 text-[11px] leading-relaxed text-warning"
                   >
                     <span
                       aria-hidden="true"
-                      className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-amber-300"
+                      className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-warning"
                     />
                     <span className="min-w-0 break-words">{reason}</span>
                   </li>
@@ -120,12 +120,12 @@ export function WarnDiffPanel({
             </div>
           ) : null}
           {review.suggested_fix ? (
-            <div className="rounded-lg border border-amber-400/15 bg-amber-500/[0.04] p-3">
-              <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.12em] text-amber-200/80 uppercase">
+            <div className="rounded-lg border border-warning/15 bg-warning/10 p-3">
+              <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.12em] text-warning uppercase">
                 <Wrench className="h-3 w-3" aria-hidden="true" />
                 Suggested fix
               </p>
-              <p className="mt-1.5 text-[11px] leading-relaxed break-words text-amber-50/85">
+              <p className="mt-1.5 text-[11px] leading-relaxed break-words text-warning">
                 {review.suggested_fix}
               </p>
               {review.changes?.length ? (
@@ -133,10 +133,10 @@ export function WarnDiffPanel({
                   {review.changes.map((change, index) => (
                     <li
                       key={index}
-                      className="flex items-start gap-1.5 text-[11px] leading-relaxed text-emerald-200/85"
+                      className="flex items-start gap-1.5 text-[11px] leading-relaxed text-success"
                     >
                       <CheckCircle2
-                        className="mt-0.5 h-3 w-3 shrink-0 text-emerald-400"
+                        className="mt-0.5 h-3 w-3 shrink-0 text-success"
                         aria-hidden="true"
                       />
                       <span className="min-w-0 break-words">{change}</span>
@@ -149,10 +149,10 @@ export function WarnDiffPanel({
         </div>
 
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
-          <div className="rounded-lg border border-rose-400/20 bg-rose-500/[0.025] p-3">
+          <div className="rounded-lg border border-danger/20 bg-danger/10 p-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-rose-100">
-                <GitCompareArrows className="h-3.5 w-3.5 text-rose-300/80" aria-hidden="true" />
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-danger">
+                <GitCompareArrows className="h-3.5 w-3.5 text-danger" aria-hidden="true" />
                 Original Intent
               </h3>
               <StatusBadge tone="rose">Unsanitized</StatusBadge>
@@ -160,10 +160,10 @@ export function WarnDiffPanel({
             <dl className="mt-3 space-y-2">
               {rows.map((row) => (
                 <div key={row.field}>
-                  <dt className="flex items-center justify-between gap-2 font-mono text-[9px] tracking-[0.1em] text-zinc-500 uppercase">
+                  <dt className="flex items-center justify-between gap-2 font-mono text-[9px] tracking-[0.1em] text-muted uppercase">
                     {row.field}
                     {row.changed ? (
-                      <span className="rounded border border-rose-400/20 bg-rose-500/10 px-1 py-px font-mono text-[8px] tracking-normal text-rose-300 normal-case">
+                      <span className="rounded border border-danger/20 bg-danger/10 px-1 py-px font-mono text-[8px] tracking-normal text-danger normal-case">
                         removed
                       </span>
                     ) : null}
@@ -172,17 +172,17 @@ export function WarnDiffPanel({
                     className={cx(
                       "mt-1 rounded-md px-2 py-1.5 font-mono text-[11px] leading-relaxed break-words",
                       row.changed
-                        ? "border border-rose-400/20 bg-rose-500/[0.09] text-rose-100"
-                        : "border border-transparent text-zinc-500",
+                        ? "border border-danger/20 bg-danger/10 text-danger"
+                        : "border border-transparent text-muted",
                     )}
                   >
                     {row.changed ? (
                       <span className="flex items-start gap-1.5">
                         <Minus
-                          className="mt-0.5 h-3 w-3 shrink-0 text-rose-300"
+                          className="mt-0.5 h-3 w-3 shrink-0 text-danger"
                           aria-hidden="true"
                         />
-                        <span className="line-through decoration-rose-400/50">
+                        <span className="line-through decoration-danger/50">
                           {fieldValue(row.field, row.original)}
                         </span>
                       </span>
@@ -195,10 +195,10 @@ export function WarnDiffPanel({
             </dl>
           </div>
 
-          <div className="rounded-lg border border-emerald-400/25 bg-emerald-500/[0.035] p-3">
+          <div className="rounded-lg border border-success/25 bg-success/10 p-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-emerald-100">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-300/80" aria-hidden="true" />
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-success">
+                <ShieldCheck className="h-3.5 w-3.5 text-success" aria-hidden="true" />
                 Auto-Sanitized Intent
               </h3>
               <StatusBadge tone="emerald">Safe version</StatusBadge>
@@ -206,10 +206,10 @@ export function WarnDiffPanel({
             <dl className="mt-3 space-y-2">
               {rows.map((row) => (
                 <div key={row.field}>
-                  <dt className="flex items-center justify-between gap-2 font-mono text-[9px] tracking-[0.1em] text-zinc-500 uppercase">
+                  <dt className="flex items-center justify-between gap-2 font-mono text-[9px] tracking-[0.1em] text-muted uppercase">
                     {row.field}
                     {row.changed ? (
-                      <span className="rounded border border-emerald-400/20 bg-emerald-500/10 px-1 py-px font-mono text-[8px] tracking-normal text-emerald-300 normal-case">
+                      <span className="rounded border border-success/20 bg-success/10 px-1 py-px font-mono text-[8px] tracking-normal text-success normal-case">
                         replaced
                       </span>
                     ) : null}
@@ -218,14 +218,14 @@ export function WarnDiffPanel({
                     className={cx(
                       "mt-1 rounded-md px-2 py-1.5 font-mono text-[11px] leading-relaxed break-words",
                       row.changed
-                        ? "border border-emerald-400/20 bg-emerald-500/[0.09] text-emerald-100"
-                        : "border border-transparent text-zinc-500",
+                        ? "border border-success/20 bg-success/10 text-success"
+                        : "border border-transparent text-muted",
                     )}
                   >
                     {row.changed ? (
                       <span className="flex items-start gap-1.5">
                         <Plus
-                          className="mt-0.5 h-3 w-3 shrink-0 text-emerald-300"
+                          className="mt-0.5 h-3 w-3 shrink-0 text-success"
                           aria-hidden="true"
                         />
                         <span>{fieldValue(row.field, row.sanitized)}</span>
@@ -240,12 +240,12 @@ export function WarnDiffPanel({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-amber-400/10 pt-4">
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-warning/10 pt-4">
           <button
             type="button"
             onClick={onApprove}
             disabled={busy}
-            className="focus-ring inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-4 py-2.5 text-sm font-semibold text-emerald-50 shadow-[0_0_24px_-6px_rgba(16,185,129,0.45)] transition-colors hover:border-emerald-300/50 hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-55"
+            className="focus-ring inline-flex items-center justify-center gap-2 rounded-lg border border-success/35 bg-success/10 px-4 py-2.5 text-sm font-semibold text-success transition-colors hover:border-success/50 hover:bg-success/10 disabled:cursor-not-allowed disabled:opacity-55"
           >
             {busyAction === "sanitize" ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -258,7 +258,7 @@ export function WarnDiffPanel({
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="focus-ring inline-flex items-center justify-center gap-2 rounded-lg border border-rose-400/25 bg-rose-500/[0.07] px-4 py-2.5 text-sm font-semibold text-rose-100 transition-colors hover:border-rose-300/40 hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-55"
+            className="focus-ring inline-flex items-center justify-center gap-2 rounded-lg border border-danger/25 bg-danger/10 px-4 py-2.5 text-sm font-semibold text-danger transition-colors hover:border-danger/40 hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-55"
           >
             {busyAction === "cancel" ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -267,11 +267,11 @@ export function WarnDiffPanel({
             )}
             Cancel
           </button>
-          <p className="min-w-[200px] flex-1 text-[11px] leading-relaxed text-zinc-500">
+          <p className="min-w-[200px] flex-1 text-[11px] leading-relaxed text-muted">
             Approving sends{" "}
-            <code className="font-mono text-zinc-400">warn_action: &quot;sanitize&quot;</code> to the
+            <code className="font-mono text-secondary">warn_action: &quot;sanitize&quot;</code> to the
             backend; cancelling sends{" "}
-            <code className="font-mono text-zinc-400">warn_action: &quot;cancel&quot;</code>. Nothing
+            <code className="font-mono text-secondary">warn_action: &quot;cancel&quot;</code>. Nothing
             is fetched or submitted without your decision.
           </p>
         </div>

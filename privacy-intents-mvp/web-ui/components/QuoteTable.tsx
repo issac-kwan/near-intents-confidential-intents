@@ -12,9 +12,9 @@ function PrivacyMeter({ rating }: { rating: unknown }) {
   const numeric = typeof rating === "number" && Number.isFinite(rating) ? rating : 0;
   const clamped = Math.max(0, Math.min(5, Math.round(numeric)));
   const color =
-    clamped >= 4 ? "bg-emerald-400" : clamped === 3 ? "bg-amber-400" : "bg-rose-400";
+    clamped >= 4 ? "bg-success" : clamped === 3 ? "bg-warning" : "bg-danger";
   const textColor =
-    clamped >= 4 ? "text-emerald-300" : clamped === 3 ? "text-amber-300" : "text-rose-300";
+    clamped >= 4 ? "text-success" : clamped === 3 ? "text-warning" : "text-danger";
 
   return (
     <div className="flex items-center gap-2">
@@ -25,7 +25,7 @@ function PrivacyMeter({ rating }: { rating: unknown }) {
         {[1, 2, 3, 4, 5].map((step) => (
           <span
             key={step}
-            className={cx("h-3 w-1 rounded-[1px]", step <= clamped ? color : "bg-white/10")}
+            className={cx("h-3 w-1 rounded-[1px]", step <= clamped ? color : "bg-elevated")}
           />
         ))}
       </span>
@@ -52,16 +52,16 @@ function QuoteRow({
   return (
     <tr
       className={cx(
-        "border-t border-white/[0.05] align-top transition-colors",
-        selected && "border-l-2 border-l-emerald-400 bg-emerald-500/[0.055]",
-        rejected && "border-l-2 border-l-rose-400/60 bg-rose-500/[0.02]",
+        "border-t border-subtle align-top transition-colors",
+        selected && "border-l-2 border-l-success bg-success/10",
+        rejected && "border-l-2 border-l-danger/60 bg-danger/10",
         !selected && !rejected && "border-l-2 border-l-transparent",
-        !selected && "hover:bg-white/[0.02]",
+        !selected && "hover:bg-elevated",
       )}
     >
       <td className="px-3 py-3">
         <div className="flex flex-col items-start gap-1.5">
-          <span className="mono-num font-mono text-xs text-zinc-100">{quote.quote_id}</span>
+          <span className="mono-num font-mono text-xs text-primary">{quote.quote_id}</span>
           {selected ? (
             <StatusBadge
               tone="emerald"
@@ -79,9 +79,9 @@ function QuoteRow({
         </div>
       </td>
       <td className="px-3 py-3">
-        <span className="block font-mono text-[11px] text-zinc-200">{quote.solver}</span>
+        <span className="block font-mono text-[11px] text-primary">{quote.solver}</span>
         {quote.route ? (
-          <span className="mono-num mt-1 block max-w-[180px] truncate font-mono text-[9px] text-zinc-500" title={quote.route}>
+          <span className="mono-num mt-1 block max-w-[180px] truncate font-mono text-[9px] text-muted" title={quote.route}>
             {quote.route}
           </span>
         ) : null}
@@ -90,8 +90,8 @@ function QuoteRow({
             className={cx(
               "mt-1 inline-block rounded border px-1 py-px font-mono text-[8px] tracking-wide uppercase",
               quote.verification === "mock"
-                ? "border-amber-400/20 bg-amber-500/[0.07] text-amber-200/80"
-                : "border-violet-400/20 bg-violet-500/[0.08] text-violet-200/80",
+                ? "border-warning/20 bg-warning/10 text-warning"
+                : "border-info/20 bg-info/10 text-info",
             )}
           >
             {quote.verification === "mock" ? "mock quote" : "dry-run read-only"}
@@ -102,19 +102,19 @@ function QuoteRow({
         <span
           className={cx(
             "mono-num font-mono text-[12px]",
-            selected ? "text-emerald-100" : "text-zinc-200",
+            selected ? "text-success" : "text-primary",
           )}
         >
           {quote.output_amount}
         </span>
         {toToken ? (
-          <span className="ml-1 font-mono text-[10px] text-zinc-500">{toToken}</span>
+          <span className="ml-1 font-mono text-[10px] text-muted">{toToken}</span>
         ) : null}
       </td>
-      <td className="mono-num px-3 py-3 font-mono text-[11px] whitespace-nowrap text-zinc-300">
+      <td className="mono-num px-3 py-3 font-mono text-[11px] whitespace-nowrap text-secondary">
         {displayValue(quote.fee_bps)} bps
       </td>
-      <td className="mono-num px-3 py-3 font-mono text-[11px] whitespace-nowrap text-zinc-300">
+      <td className="mono-num px-3 py-3 font-mono text-[11px] whitespace-nowrap text-secondary">
         {displayValue(quote.slippage_bps)} bps
       </td>
       <td className="px-3 py-3 whitespace-nowrap">
@@ -125,18 +125,18 @@ function QuoteRow({
           <span
             className={cx(
               "block font-mono text-[10px] leading-relaxed break-words",
-              injectionMemo ? "text-rose-200" : "text-zinc-300",
+              injectionMemo ? "text-danger" : "text-secondary",
             )}
           >
             {memo}
           </span>
         ) : (
-          <span className="text-[11px] text-zinc-600">—</span>
+          <span className="text-[11px] text-muted">—</span>
         )}
       </td>
       <td className="max-w-[280px] px-3 py-3">
         {selected ? (
-          <span className="text-[11px] text-emerald-200/80">
+          <span className="text-[11px] text-success">
             Best valid output — selected for the dry-run receipt.
           </span>
         ) : rejected ? (
@@ -149,8 +149,8 @@ function QuoteRow({
                   className={cx(
                     "rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide",
                     badge.tone === "rose"
-                      ? "border-rose-400/25 bg-rose-500/10 text-rose-200"
-                      : "border-amber-400/25 bg-amber-500/10 text-amber-200",
+                      ? "border-danger/25 bg-danger/10 text-danger"
+                      : "border-warning/25 bg-warning/10 text-warning",
                   )}
                 >
                   {badge.code}
@@ -159,14 +159,14 @@ function QuoteRow({
             </div>
             <ul className="space-y-0.5">
               {rejectedReasons.map((reason, index) => (
-                <li key={index} className="text-[10px] leading-snug break-words text-zinc-500">
+                <li key={index} className="text-[10px] leading-snug break-words text-muted">
                   {reason}
                 </li>
               ))}
             </ul>
           </div>
         ) : (
-          <span className="text-[11px] text-zinc-500">Valid quote — not selected.</span>
+          <span className="text-[11px] text-muted">Valid quote — not selected.</span>
         )}
       </td>
     </tr>
@@ -194,9 +194,9 @@ function SummaryCard({
   return (
     <div className="grid gap-3 lg:grid-cols-2">
       {/* Selected */}
-      <div className="rounded-xl border border-emerald-400/25 bg-[linear-gradient(135deg,rgba(16,185,129,0.08),rgba(7,10,17,0.4))] p-3.5">
+      <div className="rounded-xl border border-success/25 bg-success/10 p-3.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[10px] font-semibold tracking-[0.12em] text-emerald-300/85 uppercase">
+          <span className="font-mono text-[10px] font-semibold tracking-[0.12em] text-success uppercase">
             Selected quote
           </span>
           {selected ? (
@@ -211,42 +211,42 @@ function SummaryCard({
           <>
             <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
               <div className="min-w-0">
-                <p className="mono-num truncate font-mono text-2xl leading-none font-semibold text-emerald-100">
+                <p className="mono-num truncate font-mono text-2xl leading-none font-semibold text-success">
                   {selected.output_amount}
                 </p>
-                <p className="mt-1 font-mono text-[11px] text-zinc-400">
+                <p className="mt-1 font-mono text-[11px] text-secondary">
                   {toToken || "output token"}
                   {selected.route ? (
-                    <span className="text-zinc-600"> · {selected.route}</span>
+                    <span className="text-muted"> · {selected.route}</span>
                   ) : null}
                 </p>
               </div>
               <div className="text-right">
-                <p className="font-mono text-[11px] text-zinc-200">{selected.solver}</p>
-                <p className="mono-num mt-0.5 font-mono text-[10px] text-zinc-500">
+                <p className="font-mono text-[11px] text-primary">{selected.solver}</p>
+                <p className="mono-num mt-0.5 font-mono text-[10px] text-muted">
                   fee {selected.fee_bps} bps · slip {selected.slippage_bps} bps
                 </p>
               </div>
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-emerald-400/10 pt-2.5">
-              <span className="font-mono text-[10px] text-zinc-500">privacy</span>
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-success/10 pt-2.5">
+              <span className="font-mono text-[10px] text-muted">privacy</span>
               <PrivacyMeter rating={selected.privacy_rating} />
-              <span className="ml-auto font-mono text-[9px] tracking-wide text-violet-300/80 uppercase">
+              <span className="ml-auto font-mono text-[9px] tracking-wide text-info uppercase">
                 selected for DRY_RUN_ONLY receipt
               </span>
             </div>
           </>
         ) : (
-          <p className="mt-3 text-[11px] leading-relaxed text-rose-100/75">
+          <p className="mt-3 text-[11px] leading-relaxed text-danger">
             No quote passed validation — the Validator failed closed and nothing was submitted.
           </p>
         )}
       </div>
 
       {/* Rejected */}
-      <div className="rounded-xl border border-rose-400/20 bg-[linear-gradient(135deg,rgba(244,63,94,0.06),rgba(7,10,17,0.4))] p-3.5">
+      <div className="rounded-xl border border-danger/20 bg-danger/10 p-3.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.12em] text-rose-300/85 uppercase">
+          <span className="flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.12em] text-danger uppercase">
             <ShieldAlert className="h-3 w-3" aria-hidden="true" />
             Rejected quotes
           </span>
@@ -263,13 +263,13 @@ function SummaryCard({
               return (
                 <li
                   key={item.quote_id}
-                  className="flex flex-wrap items-center gap-1.5 rounded-md border border-white/[0.06] bg-black/20 px-2 py-1.5"
+                  className="flex flex-wrap items-center gap-1.5 rounded-md border border-subtle bg-canvas px-2 py-1.5"
                 >
-                  <span className="mono-num font-mono text-[11px] text-rose-100">
+                  <span className="mono-num font-mono text-[11px] text-danger">
                     {item.quote_id}
                   </span>
                   {quote ? (
-                    <span className="font-mono text-[10px] text-zinc-500">{quote.solver}</span>
+                    <span className="font-mono text-[10px] text-muted">{quote.solver}</span>
                   ) : null}
                   <span className="ml-auto flex flex-wrap gap-1">
                     {badges.map((badge, index) => (
@@ -279,8 +279,8 @@ function SummaryCard({
                         className={cx(
                           "rounded border px-1 py-px font-mono text-[9px] font-semibold tracking-wide",
                           badge.tone === "rose"
-                            ? "border-rose-400/25 bg-rose-500/10 text-rose-200"
-                            : "border-amber-400/25 bg-amber-500/10 text-amber-200",
+                            ? "border-danger/25 bg-danger/10 text-danger"
+                            : "border-warning/25 bg-warning/10 text-warning",
                         )}
                       >
                         {badge.code}
@@ -292,7 +292,7 @@ function SummaryCard({
             })}
           </ul>
         ) : (
-          <p className="mt-3 text-[11px] leading-relaxed text-zinc-400">
+          <p className="mt-3 text-[11px] leading-relaxed text-secondary">
             No quotes rejected — every returned quote passed validation.
           </p>
         )}
@@ -346,32 +346,32 @@ export function QuoteTable({
       aria-labelledby="quotes-heading"
       className="console-panel animate-fade-up overflow-hidden rounded-xl"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] px-4 py-4 sm:px-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-subtle px-4 py-4 sm:px-5">
         <div>
-          <p className="font-mono text-[9px] tracking-[0.16em] text-violet-300/70 uppercase">
+          <p className="font-mono text-[9px] tracking-[0.16em] text-info uppercase">
             Quote validation · selected vs rejected
           </p>
           <h2
             id="quotes-heading"
-            className="mt-0.5 text-sm font-semibold tracking-tight text-zinc-100"
+            className="mt-0.5 text-sm font-semibold tracking-tight text-primary"
           >
             Quote Comparison
           </h2>
-          <p className="mt-0.5 text-[11px] text-zinc-500">
+          <p className="mt-0.5 text-[11px] text-muted">
             Highest valid output wins · every rejected quote lists its exact reason
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {route ? (
             <span
-              className="route-chip mono-num max-w-full truncate rounded-md px-2 py-1 font-mono text-[10px] text-zinc-300"
+              className="route-chip mono-num max-w-full truncate rounded-md px-2 py-1 font-mono text-[10px] text-secondary"
               title={route}
             >
               {route}
             </span>
           ) : null}
           {chainPair ? (
-            <span className="rounded-md border border-amber-400/20 bg-amber-400/[0.06] px-2 py-1 font-mono text-[10px] text-amber-200/90">
+            <span className="rounded-md border border-warning/20 bg-warning/10 px-2 py-1 font-mono text-[10px] text-warning">
               {chainPair}
             </span>
           ) : null}
@@ -386,14 +386,14 @@ export function QuoteTable({
             {isReadOnlyLive ? "LIVE READ-ONLY QUOTES" : "MOCK QUOTES"}
           </StatusBadge>
           {plannerIntent?.max_slippage_bps !== undefined ? (
-            <span className="mono-num route-chip rounded-md px-2 py-1 font-mono text-[10px] text-zinc-400">
+            <span className="mono-num route-chip rounded-md px-2 py-1 font-mono text-[10px] text-secondary">
               slip cap {plannerIntent.max_slippage_bps} bps
             </span>
           ) : null}
           <StatusBadge tone={validator.decision === "selected" ? "emerald" : "rose"}>
             {validator.decision === "selected" ? "SELECTED" : "REJECT ALL"}
           </StatusBadge>
-          <span className="mono-num font-mono text-[10px] text-zinc-500">
+          <span className="mono-num font-mono text-[10px] text-muted">
             {quotes.length} quotes · {selectedCount} selected · {rejectedCount} rejected
           </span>
         </div>
@@ -401,11 +401,11 @@ export function QuoteTable({
 
       {quotes.length === 0 ? (
         <div className="px-4 py-6 sm:px-5">
-          <div className="flex items-start gap-2.5 rounded-xl border border-rose-400/15 bg-rose-500/[0.04] p-3">
-            <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" aria-hidden="true" />
+          <div className="flex items-start gap-2.5 rounded-xl border border-danger/15 bg-danger/10 p-3">
+            <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
             <div>
-              <p className="text-xs font-semibold text-rose-100">No quotes returned</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-rose-200/70">
+              <p className="text-xs font-semibold text-danger">No quotes returned</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-danger">
                 {validator.explanation ||
                   "The adapter returned no quotes; the Validator failed closed and nothing was submitted."}
               </p>
@@ -422,13 +422,13 @@ export function QuoteTable({
               toToken={toToken}
             />
           </div>
-          <div className="thin-scrollbar overflow-x-auto border-t border-white/[0.05]">
+          <div className="thin-scrollbar overflow-x-auto border-t border-subtle">
             <table className="w-full min-w-[980px] border-collapse text-left">
               <caption className="sr-only">
                 Validator quote comparison showing selected and rejected quotes
               </caption>
               <thead>
-                <tr className="bg-white/[0.02] font-mono text-[9px] font-semibold tracking-[0.12em] text-zinc-500 uppercase">
+                <tr className="bg-elevated font-mono text-[9px] font-semibold tracking-[0.12em] text-muted uppercase">
                   <th scope="col" className="px-3 py-2.5">
                     Quote
                   </th>
@@ -477,15 +477,15 @@ export function QuoteTable({
         </>
       )}
 
-      <div className="space-y-3 border-t border-white/[0.05] px-4 py-4 sm:px-5">
+      <div className="space-y-3 border-t border-subtle px-4 py-4 sm:px-5">
         {validator.explanation ? (
-          <div className="flex items-start gap-2.5 rounded-lg border border-white/[0.06] bg-white/[0.015] p-3">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300/80" aria-hidden="true" />
+          <div className="flex items-start gap-2.5 rounded-lg border border-subtle bg-elevated p-3">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
             <div className="min-w-0">
-              <p className="font-mono text-[10px] font-semibold tracking-[0.12em] text-zinc-500 uppercase">
+              <p className="font-mono text-[10px] font-semibold tracking-[0.12em] text-muted uppercase">
                 Validator explanation
               </p>
-              <p className="mt-1 text-[11px] leading-relaxed break-words whitespace-pre-wrap text-zinc-300">
+              <p className="mt-1 text-[11px] leading-relaxed break-words whitespace-pre-wrap text-secondary">
                 {validator.explanation}
               </p>
             </div>
@@ -496,14 +496,14 @@ export function QuoteTable({
           <div className="dry-run-banner relative overflow-hidden rounded-xl p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-md border border-violet-400/30 bg-violet-500/15">
-                  <LockKeyhole className="h-3.5 w-3.5 text-violet-200" aria-hidden="true" />
+                <span className="flex h-7 w-7 items-center justify-center rounded-md border border-info/30 bg-info/10">
+                  <LockKeyhole className="h-3.5 w-3.5 text-info" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="font-mono text-[10px] font-semibold tracking-[0.14em] text-violet-100 uppercase">
+                  <p className="font-mono text-[10px] font-semibold tracking-[0.14em] text-info uppercase">
                     DRY_RUN_ONLY receipt
                   </p>
-                  <p className="text-[10px] text-zinc-400">
+                  <p className="text-[10px] text-secondary">
                     No live swap was submitted, no wallet signature was requested, no funds moved.
                   </p>
                 </div>
@@ -535,9 +535,9 @@ export function QuoteTable({
                 ] as const
               ).map(([label, value]) => (
                 <div key={label} className="min-w-0">
-                  <dt className="text-[9px] tracking-[0.1em] text-zinc-500 uppercase">{label}</dt>
+                  <dt className="text-[9px] tracking-[0.1em] text-muted uppercase">{label}</dt>
                   <dd
-                    className="mono-num truncate text-[11px] text-zinc-200"
+                    className="mono-num truncate text-[11px] text-primary"
                     title={displayValue(value)}
                   >
                     {displayValue(value)}
@@ -546,13 +546,13 @@ export function QuoteTable({
               ))}
             </dl>
             {typeof submission.note === "string" && submission.note ? (
-              <p className="mt-2.5 border-t border-violet-400/10 pt-2 text-[11px] text-zinc-400">
+              <p className="mt-2.5 border-t border-info/10 pt-2 text-[11px] text-secondary">
                 {submission.note}
               </p>
             ) : null}
           </div>
         ) : validator.decision !== "selected" ? (
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-[11px] text-muted">
             No submission receipt was created — nothing was submitted.
           </p>
         ) : null}

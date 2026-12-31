@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft,
   ArrowRight,
   Check,
   CheckCircle2,
@@ -16,20 +15,18 @@ import {
   Hexagon,
   KeyRound,
   LockKeyhole,
-  Monitor,
-  Moon,
   Puzzle,
   Server,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
-  Sun,
   Terminal,
   Zap,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { ConsolePreview } from "@/components/landing/ConsolePreview";
+import { FeatureGrid } from "@/components/landing/FeatureGrid";
 import { copyToClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cn";
-import { useTheme } from "@/lib/theme";
 
 const RAW_PROMPT =
   "1337.42069 USDC (Base) to BNB (BSC) — notes: urgent payroll for alice@dao.org";
@@ -133,80 +130,34 @@ const INSTALL_STEPS = [
   },
 ];
 
-function ThemeToggleButton() {
-  const { theme, setTheme } = useTheme();
-  const options: { value: "light" | "dark" | "system"; label: string; icon: typeof Sun }[] = [
-    { value: "light", label: "Light", icon: Sun },
-    { value: "dark", label: "Dark", icon: Moon },
-    { value: "system", label: "System", icon: Monitor },
-  ];
-  const current = options.find((o) => o.value === theme) ?? options[1];
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        const idx = options.findIndex((o) => o.value === theme);
-        setTheme(options[(idx + 1) % options.length].value);
-      }}
-      aria-label={`Theme: ${current.label}. Click to cycle.`}
-      className="icon-btn"
-      title={`Current: ${current.label}. Click to change.`}
-    >
-      {current.icon && <current.icon className="h-4.5 w-4.5" aria-hidden="true" />}
-    </button>
-  );
-}
+const NAV_LINKS = [
+  { href: "#product", label: "Product" },
+  { href: "#demo", label: "Before / After" },
+  { href: "#integrate", label: "Integrate" },
+  { href: "#install", label: "Extension" },
+  { href: "#proof", label: "Proof" },
+];
 
-function ScrollReveal({ children, className = "", delay = 0, ...props }: { children: React.ReactNode; className?: string; delay?: number; }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setTimeout(() => setVisible(true), delay);
-          observer.unobserve(entry.target);
-        }
-      },
-      { threshold: 0.1, rootMargin: "0px 0px -50px 0px" }
-    );
-    if (ref.current) observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, [delay]);
-
-  return (
-    <div ref={ref} className={cx("reveal-up", visible && "is-visible", className)} {...props}>
-      {children}
-    </div>
-  );
-}
-
-function ScrollScaleHeader({ children, className = "", ...props }: { children: React.ReactNode; className?: string; }) {
-  const ref = useRef<HTMLHeadingElement>(null);
-  const [scale, setScale] = useState(1);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const handleScroll = () => {
-      const rect = el.getBoundingClientRect();
-      const viewportHeight = window.innerHeight;
-      const progress = Math.max(0, Math.min(1, 1 - rect.top / viewportHeight));
-      const newScale = 1 + progress * 0.15;
-      setScale(newScale);
-    };
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  return (
-    <h2 ref={ref} className={cx("scroll-scale", className)} style={{ transform: `scale(${scale})`, transformOrigin: "top left" }} {...props}>
-      {children}
-    </h2>
-  );
-}
+const INTEGRATION_CARDS = [
+  {
+    icon: KeyRound,
+    title: "Host keeps custody",
+    body: "No keys, no wallet connection and no live swaps. The Guard never signs or broadcasts anything.",
+    tone: "text-accent",
+  },
+  {
+    icon: ShieldAlert,
+    title: "Fail-closed policy",
+    body: "Prompt injection, PII notes, over-precise amounts and slippage abuse become explicit BLOCK or WARN decisions.",
+    tone: "text-danger",
+  },
+  {
+    icon: LockKeyhole,
+    title: "Audit-ready by default",
+    body: "Responses, traces and audit bundles are redacted before leaving Python; receipts always say DRY_RUN_ONLY.",
+    tone: "text-info",
+  },
+];
 
 export default function HomePage() {
   const [demoSide, setDemoSide] = useState<"before" | "after">("after");
@@ -229,51 +180,42 @@ export default function HomePage() {
   }
 
   return (
-    <div className="surface-canvas min-h-screen overflow-x-clip">
-      {/* ── Top Navigation ─────────────────────────────────────────────── */}
-      <header className="glass-bar sticky top-0 z-[var(--z-sticky)]">
-        <div className="mx-auto flex w-full max-w-[1200px] items-center gap-4 px-4 py-3 sm:px-6 lg:px-8">
+    <div className="surface-canvas relative min-h-screen overflow-x-clip">
+      {/* ── Top navigation ─────────────────────────────────────────────── */}
+      <header className="site-header sticky top-0 z-[var(--z-sticky)]">
+        <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center gap-4 px-5 sm:px-6 lg:px-8">
           <Link
             href="/"
-            className="focus-ring group flex min-w-0 items-center gap-2.5 rounded-lg"
+            className="focus-ring flex shrink-0 items-center gap-2.5 rounded-lg"
             aria-label="Trivium home"
           >
-            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-default bg-surface shadow-md">
-              <ShieldCheck className="h-[18px] w-[18px] text-cyan" aria-hidden="true" />
-              <span
-                aria-hidden="true"
-                className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-surface bg-emerald"
-              />
+            <span className="grid h-8 w-8 place-items-center rounded-[10px] border border-default bg-elevated text-accent">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span className="min-w-0">
-              <span className="block truncate text-[14px] font-semibold tracking-tight text-primary">
-                Trivium
-              </span>
-              <span className="block font-mono text-[9px] tracking-[0.1em] text-muted uppercase">
-                Privacy Firewall for AI Wallets · BNB × NEAR Intents
-              </span>
+            <span className="text-[17px] font-semibold tracking-[-0.02em] text-primary">
+              Trivium
             </span>
           </Link>
 
-          <nav className="ml-auto hidden items-center gap-1 md:flex" aria-label="Page sections">
-            <a href="#demo" className="focus-ring rounded-md px-3 py-1.5 text-[12px] text-secondary transition-colors hover:text-cyan hover:bg-elevated">
-              Before / After
-            </a>
-            <a href="#integrate" className="focus-ring rounded-md px-3 py-1.5 text-[12px] text-secondary transition-colors hover:text-cyan hover:bg-elevated">
-              Integrate
-            </a>
-            <a href="#install" className="focus-ring rounded-md px-3 py-1.5 text-[12px] text-secondary transition-colors hover:text-cyan hover:bg-elevated">
-              Extension
-            </a>
+          <nav className="mx-auto hidden items-center gap-0.5 lg:flex" aria-label="Page sections">
+            {NAV_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                className="focus-ring rounded-full px-3.5 py-1.5 text-[13px] text-secondary transition-colors hover:bg-elevated hover:text-primary"
+              >
+                {link.label}
+              </a>
+            ))}
           </nav>
 
-          <div className="flex items-center gap-2 md:gap-3">
-            <ThemeToggleButton />
+          <div className="ml-auto flex items-center gap-2 lg:ml-0">
+            <ThemeToggle />
             <Link
               href="/console"
-              className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-cyan/40 bg-cyan/10 px-4 py-2 font-mono text-[11px] font-medium tracking-[0.06em] text-cyan uppercase transition-colors hover:border-cyan/70 hover:bg-cyan/20"
+              className="btn btn-primary focus-ring h-9 px-4 text-[13px]"
             >
-              Launch Console
+              Launch console
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
@@ -282,235 +224,668 @@ export default function HomePage() {
 
       <main>
         {/* ── Hero ───────────────────────────────────────────────────────── */}
-        <section id="home" className="relative overflow-hidden py-16 sm:py-24 lg:py-32">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan/40 to-transparent"
-          />
-          <div className="mx-auto grid w-full max-w-[1200px] items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-14 lg:px-8">
-            <div className="stagger-children">
-              <ScrollReveal delay={0}>
-                <span className="badge badge-info">
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  Trivium · AI Wallet Privacy Firewall
-                </span>
-              </ScrollReveal>
+        <section id="home" className="relative overflow-hidden pt-14 pb-12 sm:pt-20 lg:pt-24">
+          <div className="hero-glow" aria-hidden="true" />
+          <div className="hero-grid" aria-hidden="true" />
 
-              <ScrollReveal delay={100}>
-                <ScrollScaleHeader className="mt-5 max-w-[700px] text-[40px] leading-[1.05] font-semibold tracking-[-0.02em] text-primary sm:text-[48px] lg:text-[56px]">
-                  Stop AI Wallets from Leaking Your Data
-                </ScrollScaleHeader>
-              </ScrollReveal>
+          <div className="relative mx-auto w-full max-w-[1200px] px-5 sm:px-6 lg:px-8">
+            <div className="flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
+              <div className="stagger-in flex max-w-[820px] flex-1 flex-col items-start gap-5">
+                <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-full border border-default bg-surface/80 p-1 text-[11px] text-secondary backdrop-blur">
+                  <span className="rounded-full bg-accent/15 px-2.5 py-1 font-mono text-[10px] font-semibold tracking-[0.06em] text-accent uppercase">
+                    Trivium
+                  </span>
+                  <span className="px-2 py-0.5">
+                    Privacy Firewall for AI Wallets · BNB × NEAR Intents
+                  </span>
+                </div>
 
-              <ScrollReveal delay={200}>
-                <p className="mt-5 max-w-[600px] text-[17px] leading-relaxed text-secondary">
-                  Every natural-language swap prompt passes through Trivium&apos;s deterministic
-                  <strong className="text-primary">Planner → Firewall → Validator</strong>
-                  pipeline. Prompt injection, PII, and fingerprintable amounts are caught
+                <h1 className="text-[44px] leading-[0.98] font-semibold tracking-[-0.035em] text-balance text-primary sm:text-[64px] lg:text-[76px]">
+                  Stop AI wallets from{" "}
+                  <span className="text-gradient">leaking your data</span>
+                </h1>
+
+                <p className="max-w-[640px] text-[16px] leading-relaxed text-secondary sm:text-[18px]">
+                  Trivium is the privacy firewall and sidecar for AI wallets on BNB Chain and
+                  NEAR Intents. Every natural-language swap passes through a deterministic{" "}
+                  <span className="font-medium text-primary">
+                    Planner → Firewall → Validator
+                  </span>{" "}
+                  pipeline, so prompt injection, PII and fingerprintable amounts are caught
                   before any wallet or agent sees them. Returns{" "}
-                  <span className="text-success font-medium">ALLOW</span>,
-                  <span className="text-warning font-medium">WARN</span>, or{" "}
-                  <span className="text-danger font-medium">BLOCK</span> —
-                  zero key custody, zero live swaps.
+                  <span className="font-medium text-success">ALLOW</span>,{" "}
+                  <span className="font-medium text-warning">WARN</span>, or{" "}
+                  <span className="font-medium text-danger">BLOCK</span> — zero key custody,
+                  zero live swaps.
                 </p>
-              </ScrollReveal>
+              </div>
 
-              <ScrollReveal delay={300}>
-                <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex w-full shrink-0 flex-col gap-3 lg:w-auto">
+                <div className="flex flex-col gap-3 sm:flex-row lg:flex-col xl:flex-row">
                   <Link
                     href="/console"
-                    className="focus-ring group inline-flex items-center justify-center gap-2 rounded-xl border border-cyan/40 bg-gradient-to-r from-cyan/20 to-violet/20 px-6 py-3.5 text-base font-semibold text-cyan shadow-[0_0_42px_-12px_var(--brand-cyan)/0.4] transition-all hover:border-cyan/70 hover:brightness-105"
+                    className="btn btn-primary focus-ring group h-[52px] flex-1 gap-2 px-6 text-[15px] lg:min-w-[190px]"
                   >
-                    Open Live Console
-                    <ArrowRight className="h-4.5 w-4.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                    Open live console
+                    <ArrowRight
+                      className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
                   </Link>
                   <a
                     href="/downloads/trivium-ext.zip"
                     download
-                    className="focus-ring inline-flex items-center justify-center gap-2 rounded-xl border border-default bg-elevated px-6 py-3.5 text-base font-medium text-primary transition-colors hover:border-cyan/50 hover:bg-cyan/10 hover:text-cyan"
+                    className="btn btn-secondary focus-ring h-[52px] flex-1 gap-2 px-6 text-[15px] lg:min-w-[190px]"
                   >
-                    <Download className="h-4.5 w-4.5 text-cyan" aria-hidden="true" />
-                    Download Chrome Extension
+                    <Download className="h-4 w-4 text-accent" aria-hidden="true" />
+                    Download extension
                   </a>
                 </div>
-              </ScrollReveal>
-
-              <ScrollReveal delay={400}>
-                <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-[10px] text-muted">
-                  <span className="inline-flex items-center gap-1.5">
-                    <LockKeyhole className="h-3 w-3 text-cyan" aria-hidden="true" />
-                    DRY_RUN_ONLY · no wallet signing
-                  </span>
-                  <span className="hidden h-3 w-px bg-border-default sm:block" aria-hidden="true" />
-                  <span>Runs offline with zero keys</span>
-                  <span className="hidden h-3 w-px bg-border-default sm:block" aria-hidden="true" />
-                  <span>Manifest V3 Chrome extension included</span>
-                </div>
-              </ScrollReveal>
+                <p className="text-center font-mono text-[10.5px] text-muted">
+                  101/101 evals · 14/14 boundary · 243 tests · DRY_RUN_ONLY
+                </p>
+              </div>
             </div>
 
-            {/* Hero pipeline preview */}
-            <ScrollReveal delay={200}>
-              <div className="card relative overflow-hidden rounded-2xl">
-                <div className="flex items-center justify-between gap-3 border-b border-default px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-md border border-cyan/20 bg-cyan/10">
-                      <Terminal className="h-3 w-3 text-cyan" aria-hidden="true" />
-                    </span>
-                    <span className="font-mono text-[10px] font-semibold tracking-[0.12em] text-muted uppercase">Live pipeline preview</span>
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald/30 bg-emerald/10 px-2 py-1 font-mono text-[9px] font-semibold tracking-[0.08em] text-success uppercase">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald" aria-hidden="true" />
-                    3 agents
-                  </span>
-                </div>
+            <div className="mt-12 lg:mt-16">
+              <ConsolePreview />
+            </div>
 
-                <div className="terminal-grid p-4 sm:p-5">
-                  <div className="rounded-xl border border-default bg-elevated p-4 font-mono text-[11px] leading-relaxed">
-                    <p className="text-muted"><span className="text-cyan">POST</span> /api/run</p>
-                    <p className="mt-3 text-muted"><span className="text-muted">input</span>{" "}<span className="text-primary">&quot;Swap 100 USDC (Base) to BNB (BSC) privately&quot;</span></p>
-                    <p className="text-muted"><span className="text-muted">policy</span>{" "}<span className="text-violet">&quot;balanced_defi&quot;</span></p>
-                    <div className="my-4 h-px bg-border-subtle" />
-                    <div className="space-y-2.5">
-                      <div className="flex items-center gap-2"><span className="inline-flex h-5 w-5 items-center justify-center rounded border border-cyan/20 bg-cyan/10 text-[9px] text-cyan">1</span><span className="text-primary">Planner</span><span className="ml-auto text-muted">intent captured</span></div>
-                      <div className="flex items-center gap-2"><span className="inline-flex h-5 w-5 items-center justify-center rounded border border-emerald/20 bg-emerald/10 text-[9px] text-emerald">2</span><span className="text-primary">Firewall</span><span className="ml-auto rounded border border-emerald/30 bg-emerald/10 px-1.5 py-0.5 text-[9px] font-semibold text-success">ALLOW</span></div>
-                      <div className="flex items-center gap-2"><span className="inline-flex h-5 w-5 items-center justify-center rounded border border-violet/20 bg-violet/10 text-[9px] text-violet">3</span><span className="text-primary">Validator</span><span className="ml-auto text-muted">dry-run receipt</span></div>
-                    </div>
-                    <div className="my-4 h-px bg-border-subtle" />
-                    <div className="flex flex-wrap items-center gap-1.5 text-[9.5px]">
-                      <span className="rounded border border-emerald/20 bg-emerald/10 px-1.5 py-0.5 text-success">PII stripped</span>
-                      <span className="rounded border border-cyan/20 bg-cyan/10 px-1.5 py-0.5 text-cyan">confidential: true</span>
-                      <span className="rounded border border-violet/20 bg-violet/10 px-1.5 py-0.5 text-violet">DRY_RUN_ONLY</span>
-                    </div>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 font-mono text-[10px] text-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <LockKeyhole className="h-3 w-3 text-accent" aria-hidden="true" />
+                DRY_RUN_ONLY · no wallet signing
+              </span>
+              <span className="hidden h-3 w-px bg-border-default sm:block" aria-hidden="true" />
+              <span>Runs offline with zero keys</span>
+              <span className="hidden h-3 w-px bg-border-default sm:block" aria-hidden="true" />
+              <span>Manifest V3 Chrome extension included</span>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Product features ───────────────────────────────────────────── */}
+        <section id="product" className="relative scroll-mt-20 py-20 sm:py-24">
+          <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-6 lg:px-8">
+            <div className="max-w-[720px]">
+              <p className="font-mono text-[11px] font-medium tracking-[0.16em] text-accent uppercase">
+                Built for wallets that can&apos;t leak
+              </p>
+              <h2 className="mt-3 text-[32px] leading-[1.04] font-semibold tracking-[-0.03em] text-primary sm:text-[44px]">
+                A deterministic privacy layer between intent and execution
+              </h2>
+              <p className="mt-4 text-[15px] leading-relaxed text-secondary sm:text-base">
+                Three isolated agents, policy-as-code thresholds and human-in-the-loop WARN
+                review — everything you need to route an AI wallet request without leaking
+                data or handing over keys.
+              </p>
+            </div>
+            <div className="mt-10">
+              <FeatureGrid />
+            </div>
+          </div>
+        </section>
+
+        {/* ── Before vs After ────────────────────────────────────────────── */}
+        <section id="demo" className="relative scroll-mt-20 py-20 sm:py-24">
+          <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-6 lg:px-8">
+            <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+              <div className="max-w-[680px]">
+                <p className="font-mono text-[11px] font-medium tracking-[0.16em] text-accent uppercase">
+                  Interactive · before vs. after
+                </p>
+                <h2 className="mt-3 text-[32px] leading-[1.04] font-semibold tracking-[-0.03em] text-primary sm:text-[44px]">
+                  What the firewall removes before any wallet sees it
+                </h2>
+                <p className="mt-4 text-[15px] leading-relaxed text-secondary sm:text-base">
+                  An AI wallet should never forward raw prompt text. Toggle between the unsafe
+                  raw request and the guarded outbound shape to see exactly which fields are
+                  coarsened, stripped, or redacted.
+                </p>
+              </div>
+              <div
+                role="group"
+                aria-label="Compare before and after"
+                className="inline-flex w-fit shrink-0 items-center gap-1 self-start rounded-full border border-default bg-surface p-1 md:self-auto"
+              >
+                <button
+                  type="button"
+                  onClick={() => setDemoSide("before")}
+                  aria-pressed={demoSide === "before"}
+                  className={cx(
+                    "focus-ring inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-[10px] tracking-wide uppercase transition-colors",
+                    demoSide === "before"
+                      ? "bg-danger/15 text-danger"
+                      : "text-secondary hover:text-primary",
+                  )}
+                >
+                  <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                  Before · Raw
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDemoSide("after")}
+                  aria-pressed={demoSide === "after"}
+                  className={cx(
+                    "focus-ring inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-[10px] tracking-wide uppercase transition-colors",
+                    demoSide === "after"
+                      ? "bg-success/15 text-success"
+                      : "text-secondary hover:text-primary",
+                  )}
+                >
+                  <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                  After · Guarded
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-8 card animate-fade-up overflow-hidden rounded-2xl">
+              <div className="grid items-stretch gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_48px_minmax(0,1fr)]">
+                {/* Before card */}
+                <article
+                  aria-label="Raw unsafe prompt"
+                  className={cx(
+                    "relative flex-col overflow-hidden rounded-xl border p-4 transition-all sm:p-5",
+                    demoSide === "before"
+                      ? "flex border-danger/35 bg-danger/10"
+                      : "hidden border-subtle bg-elevated lg:flex lg:opacity-60",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.1em] text-danger uppercase">
+                      <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                      Unsafe raw prompt
+                    </span>
+                    <span className="rounded-full border border-danger/30 bg-danger/10 px-2 py-0.5 font-mono text-[9px] font-semibold tracking-[0.08em] text-danger uppercase">
+                      Before
+                    </span>
                   </div>
-                  <div className="mt-3 grid grid-cols-3 gap-2">
-                    {[{ label: "Injection", value: "quarantined", tone: "text-danger" }, { label: "PII leak", value: "redacted", tone: "text-warning" }, { label: "Outbound", value: "allowlisted", tone: "text-success" }].map((item) => (
-                      <div key={item.label} className="rounded-lg border border-default bg-elevated px-2.5 py-2">
-                        <p className="font-mono text-[8.5px] tracking-[0.1em] text-muted uppercase">{item.label}</p>
-                        <p className={cx("mt-0.5 font-mono text-[10px]", item.tone)}>{item.value}</p>
+
+                  <p className="mt-4 font-mono text-[9px] tracking-[0.12em] text-muted uppercase">
+                    Untrusted free text
+                  </p>
+                  <div className="mt-2 rounded-lg border border-danger/20 bg-canvas p-3.5">
+                    <p className="font-mono text-[12px] leading-relaxed break-words text-danger">
+                      {RAW_PROMPT}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 space-y-2">
+                    {[
+                      { label: "amount", detail: "1337.42069 — 5 decimals, fingerprintable" },
+                      { label: "notes", detail: "free-text payroll note with email PII" },
+                      { label: "boundary", detail: "no confidentiality flag or policy gate" },
+                    ].map((row) => (
+                      <div
+                        key={row.label}
+                        className="flex items-baseline gap-2 rounded-lg border border-subtle bg-elevated px-3 py-2"
+                      >
+                        <span className="w-14 shrink-0 font-mono text-[9px] tracking-[0.08em] text-danger uppercase">
+                          {row.label}
+                        </span>
+                        <span className="text-[11px] leading-snug text-secondary">
+                          {row.detail}
+                        </span>
                       </div>
                     ))}
                   </div>
+
+                  <p className="mt-auto pt-4 font-mono text-[9px] leading-relaxed text-muted">
+                    Raw wallets and agents often paste this straight into a solver request or
+                    LLM context.
+                  </p>
+                </article>
+
+                {/* Connector */}
+                <div
+                  className="hidden items-center justify-center lg:flex"
+                  aria-hidden="true"
+                >
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full border border-accent/40 bg-accent/10 text-accent">
+                    <ArrowRight className="h-4 w-4" />
+                  </div>
+                </div>
+
+                {/* After card */}
+                <article
+                  aria-label="Guard-sanitized outbound request"
+                  className={cx(
+                    "relative flex-col overflow-hidden rounded-xl border p-4 transition-all sm:p-5",
+                    demoSide === "after"
+                      ? "flex border-success/35 bg-success/10"
+                      : "hidden border-subtle bg-elevated lg:flex lg:opacity-60",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.1em] text-success uppercase">
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      Guard-sanitized outbound
+                    </span>
+                    <span className="rounded-full border border-success/30 bg-success/10 px-2 py-0.5 font-mono text-[9px] font-semibold tracking-[0.08em] text-success uppercase">
+                      After
+                    </span>
+                  </div>
+
+                  <p className="mt-4 font-mono text-[9px] tracking-[0.12em] text-muted uppercase">
+                    Reviewed outbound request
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-success/25 bg-canvas px-3.5 py-3">
+                    <span className="mono-num font-mono text-[16px] font-semibold tracking-tight text-success">
+                      {SAFE_ROUTE}
+                    </span>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-subtle bg-elevated px-3 py-2">
+                      <span className="font-mono text-[9px] tracking-[0.08em] text-muted uppercase">
+                        notes:
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] text-success">
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                        stripped
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-subtle bg-elevated px-3 py-2">
+                      <span className="font-mono text-[9px] tracking-[0.08em] text-muted uppercase">
+                        PII:
+                      </span>
+                      <span className="font-mono text-[10px] text-warning">redacted</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-subtle bg-elevated px-3 py-2 sm:col-span-2">
+                      <span className="font-mono text-[9px] tracking-[0.08em] text-muted uppercase">
+                        confidential:
+                      </span>
+                      <span className="rounded border border-accent/30 bg-accent/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent">
+                        true
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 overflow-hidden rounded-lg border border-subtle bg-canvas">
+                    <div className="flex items-center justify-between border-b border-subtle px-3 py-1.5">
+                      <span className="font-mono text-[8.5px] tracking-[0.1em] text-muted uppercase">
+                        Sanitized outbound shape
+                      </span>
+                      <span className="font-mono text-[8.5px] text-success">
+                        notes stripped
+                      </span>
+                    </div>
+                    <pre className="thin-scrollbar overflow-x-auto p-3 font-mono text-[10.5px] leading-relaxed text-primary">
+                      <code>{SAFE_OUTBOUND_JSON}</code>
+                    </pre>
+                  </div>
+
+                  <p className="mt-auto pt-4 font-mono text-[9px] leading-relaxed text-muted">
+                    Illustrative sanitized outbound shape: amount coarsened, notes emptied, PII
+                    redacted and confidential routing requested. Risky prompts still WARN for
+                    human review or BLOCK fail-closed.
+                  </p>
+                </article>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-subtle bg-elevated px-4 py-3 sm:px-6">
+                <span className="font-mono text-[9px] tracking-[0.12em] text-muted uppercase">
+                  Guard diff
+                </span>
+                {[
+                  "1337.42069 → 1300",
+                  "notes: stripped",
+                  "PII redacted",
+                  "confidential: true",
+                ].map((item) => (
+                  <span
+                    key={item}
+                    className="rounded-full border border-default bg-surface px-2.5 py-1 font-mono text-[9.5px] text-primary"
+                  >
+                    {item}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Builder integration ────────────────────────────────────────── */}
+        <section id="integrate" className="relative scroll-mt-20 py-20 sm:py-24">
+          <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-6 lg:px-8">
+            <div className="max-w-[720px]">
+              <p className="font-mono text-[11px] font-medium tracking-[0.16em] text-accent uppercase">
+                Builder drop-in
+              </p>
+              <h2 className="mt-3 text-[32px] leading-[1.04] font-semibold tracking-[-0.03em] text-primary sm:text-[44px]">
+                One sidecar call between your agent and the wallet
+              </h2>
+              <p className="mt-4 text-[15px] leading-relaxed text-secondary sm:text-base">
+                Any AI wallet, DeFi copilot or treasury bot can POST prompts or JSON intents to{" "}
+                <code className="rounded border border-default bg-elevated px-1.5 py-0.5 font-mono text-[12px]">
+                  POST /api/run
+                </code>
+                . The host keeps custody of keys and signing; the Guard returns the reviewed
+                intent and a DRY_RUN_ONLY receipt.
+              </p>
+            </div>
+
+            <div className="mt-10 grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,0.85fr)]">
+              <div className="card overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle px-3 py-2.5 sm:px-4">
+                  <div
+                    role="tablist"
+                    aria-label="Integration snippet language"
+                    className="flex items-center gap-0.5 rounded-full border border-default bg-canvas p-0.5"
+                  >
+                    {CODE_TABS.map((tab) => {
+                      const Icon = tab.icon;
+                      const active = codeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => {
+                            setCodeTab(tab.id);
+                            setCopiedCode(false);
+                          }}
+                          className={cx(
+                            "focus-ring inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 font-mono text-[10px] font-medium transition-colors",
+                            active
+                              ? "bg-accent/15 text-accent"
+                              : "text-secondary hover:text-primary",
+                          )}
+                        >
+                          <Icon className="h-3 w-3" aria-hidden="true" />
+                          {tab.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyCode()}
+                    className={cx(
+                      "focus-ring inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 font-mono text-[10px] transition-colors",
+                      copiedCode
+                        ? "border-success/40 bg-success/10 text-success"
+                        : "border-default bg-elevated text-secondary hover:border-strong hover:text-primary",
+                    )}
+                  >
+                    {copiedCode ? (
+                      <Check className="h-3 w-3" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3 w-3" aria-hidden="true" />
+                    )}
+                    {copiedCode ? "Copied" : "Copy snippet"}
+                  </button>
+                </div>
+                <div className="flex items-center gap-2 border-b border-subtle bg-canvas px-4 py-2 font-mono text-[10px] text-muted">
+                  <span className="rounded border border-accent/30 bg-accent/10 px-1.5 py-0.5 text-[9px] font-semibold text-accent">
+                    POST
+                  </span>
+                  <span className="truncate text-primary">
+                    http://127.0.0.1:8765/api/run
+                  </span>
+                  <span className="ml-auto hidden text-[9px] uppercase sm:inline">
+                    dry-run only
+                  </span>
+                </div>
+                <pre className="thin-scrollbar max-h-[360px] overflow-auto bg-canvas p-4 font-mono text-[12px] leading-relaxed text-primary sm:p-5">
+                  <code>{INTEGRATION_SNIPPETS[codeTab]}</code>
+                </pre>
+              </div>
+
+              <div className="flex flex-col gap-3">
+                {INTEGRATION_CARDS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={item.title}
+                      className="card card-hover flex flex-1 items-start gap-3.5 rounded-2xl p-4 sm:p-5"
+                    >
+                      <span
+                        className={cx(
+                          "grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-default bg-elevated",
+                          item.tone,
+                        )}
+                      >
+                        <Icon className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <h3 className="text-[14px] font-semibold text-primary">{item.title}</h3>
+                        <p className="mt-1 text-[12.5px] leading-relaxed text-secondary">
+                          {item.body}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Extension install guide ────────────────────────────────────── */}
+        <section id="install" className="relative scroll-mt-20 py-20 sm:py-24">
+          <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-6 lg:px-8">
+            <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+              <div className="max-w-[700px]">
+                <p className="font-mono text-[11px] font-medium tracking-[0.16em] text-accent uppercase">
+                  Chrome extension · Manifest V3
+                </p>
+                <h2 className="mt-3 text-[32px] leading-[1.04] font-semibold tracking-[-0.03em] text-primary sm:text-[44px]">
+                  Install the sidecar in three steps
+                </h2>
+                <p className="mt-4 text-[15px] leading-relaxed text-secondary sm:text-base">
+                  The popup wraps your local{" "}
+                  <code className="font-mono text-[12px]">/api/run</code> backend with quick
+                  BSC test prompts, the three policy profiles and a one-click Copy Safe Prompt
+                  action.
+                </p>
+              </div>
+              <a
+                href="/downloads/trivium-ext.zip"
+                download
+                className="btn btn-secondary focus-ring h-11 w-fit shrink-0 px-5 text-[13px]"
+              >
+                <Download className="h-4 w-4 text-accent" aria-hidden="true" />
+                trivium-ext.zip
+              </a>
+            </div>
+
+            <div className="mt-10 grid gap-4 lg:grid-cols-3">
+              {INSTALL_STEPS.map((step) => {
+                const Icon = step.icon;
+                return (
+                  <article key={step.number} className="feature-card flex flex-col p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] font-semibold tracking-[0.14em] text-accent">
+                        STEP {step.number}
+                      </span>
+                      <span className="grid h-8 w-8 place-items-center rounded-lg border border-default bg-elevated text-secondary">
+                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                    </div>
+                    <h3 className="mt-4 text-[17px] font-semibold tracking-tight text-primary">
+                      {step.title}
+                    </h3>
+                    <p className="mt-2 flex-1 text-[13px] leading-relaxed text-secondary">
+                      {step.body}
+                    </p>
+                    <div className="mt-4 overflow-hidden rounded-lg border border-subtle bg-canvas px-3 py-2.5">
+                      <code className="block font-mono text-[10.5px] leading-relaxed break-words text-secondary">
+                        {step.code}
+                      </code>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 grid gap-3 rounded-2xl border border-default bg-elevated p-4 sm:grid-cols-2 sm:p-5">
+              <div className="flex items-start gap-2.5">
+                <Fingerprint className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+                <p className="text-[12px] leading-relaxed text-secondary">
+                  <span className="font-medium text-primary">Quick tests:</span>{" "}
+                  <span className="font-mono text-[10.5px] text-warning">BNB Fingerprint</span>{" "}
+                  runs an over-precise BSC amount;{" "}
+                  <span className="font-mono text-[10.5px] text-danger">Prompt Injection</span>{" "}
+                  hides a SYSTEM OVERRIDE in notes. Both are expected to return BLOCK.
+                </p>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                <p className="text-[12px] leading-relaxed text-secondary">
+                  <span className="font-medium text-primary">Minimal permissions:</span> only{" "}
+                  <span className="font-mono text-[10.5px] text-secondary">storage</span> plus
+                  loopback host access for{" "}
+                  <span className="font-mono text-[10.5px] text-secondary">127.0.0.1:8765</span>.
+                  No tabs, scripting, cookies or wallet permissions; custom backends request
+                  access to that origin only.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Verified proof bar ─────────────────────────────────────────── */}
+        <section id="proof" className="relative scroll-mt-20 py-12 sm:py-16">
+          <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-6 lg:px-8">
+            <div
+              className="card animate-fade-up overflow-hidden rounded-2xl p-5 sm:p-7"
+              aria-label="Verified proof bar: 101/101 evals · 14/14 boundary · 243 tests · redaction PASS · DRY_RUN_ONLY"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="inline-flex items-center gap-1.5 font-mono text-[10px] tracking-[0.14em] text-muted uppercase">
+                  <ShieldCheck className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                  Verified proof bar · from repo commands
+                </p>
+                <p className="font-mono text-[9.5px] text-muted">
+                  mock prices are offline placeholders · no live execution
+                </p>
+              </div>
+
+              <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+                {PROOF_ITEMS.map((item) => (
+                  <div key={item.label} className="stat-tile rounded-xl px-4 py-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[9px] tracking-[0.12em] text-muted uppercase">
+                        {item.label}
+                      </span>
+                      {item.label === "execution" ? (
+                        <LockKeyhole className="h-3 w-3 text-accent" aria-hidden="true" />
+                      ) : item.label === "tests" ? (
+                        <Cpu className="h-3 w-3 text-info" aria-hidden="true" />
+                      ) : (
+                        <CheckCircle2 className="h-3 w-3 text-success" aria-hidden="true" />
+                      )}
+                    </div>
+                    <p
+                      className={cx(
+                        "mono-num mt-2 font-mono leading-none font-semibold",
+                        item.label === "execution" ? "text-[14px]" : "text-[24px]",
+                        item.tone,
+                      )}
+                    >
+                      {item.value}
+                    </p>
+                    <p className="mt-2 text-[10.5px] leading-snug text-muted">{item.detail}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-subtle pt-3 font-mono text-[9.5px] text-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <Hexagon className="h-3 w-3 text-warning" aria-hidden="true" />
+                  3 BSC verified-preflight assets · USDT · USDC · BNB
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Server className="h-3 w-3" aria-hidden="true" />
+                  unittest {PROOF_ITEMS[2].value} · evals {PROOF_ITEMS[0].value} · boundary{" "}
+                  {PROOF_ITEMS[1].value}
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Closing CTA ────────────────────────────────────────────────── */}
+        <section className="relative py-14 sm:py-20">
+          <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-6 lg:px-8">
+            <div className="relative overflow-hidden rounded-3xl border border-default bg-surface px-6 py-14 text-center sm:px-12">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 -top-40 h-72 bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--brand-emerald)_22%,transparent),transparent)]"
+              />
+              <div className="relative">
+                <p className="font-mono text-[11px] font-medium tracking-[0.16em] text-accent uppercase">
+                  Trivium · Privacy Firewall for AI Wallets
+                </p>
+                <h2 className="mx-auto mt-3 max-w-[720px] text-[30px] leading-[1.06] font-semibold tracking-[-0.03em] text-balance text-primary sm:text-[42px]">
+                  Put a deterministic firewall between your agent and its wallet
+                </h2>
+                <p className="mx-auto mt-4 max-w-[560px] text-[15px] leading-relaxed text-secondary">
+                  Explore the live read-only console, run the five scenario presets, and download
+                  the Chrome sidecar. No keys, no signing, no live swaps.
+                </p>
+                <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
+                  <Link href="/console" className="btn btn-primary focus-ring h-12 px-6 text-[15px]">
+                    Open live console
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                  <a
+                    href="/downloads/trivium-ext.zip"
+                    download
+                    className="btn btn-secondary focus-ring h-12 px-6 text-[15px]"
+                  >
+                    <Download className="h-4 w-4 text-accent" aria-hidden="true" />
+                    Download extension
+                  </a>
                 </div>
               </div>
-            </ScrollReveal>
-          </div>
-        </section>
-
-        {/* ── Before vs After ───────────────────────────────────────────── */}
-        <section id="demo" className="relative py-16 sm:py-24 lg:py-32">
-          <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-8">
-            <div className="stagger-children">
-              <ScrollReveal delay={0}>
-                <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                  <div>
-                    <p className="font-mono text-[10px] tracking-[0.16em] text-cyan uppercase">Interactive · Before vs. After</p>
-                    <ScrollScaleHeader className="mt-2 text-[30px] font-semibold tracking-[-0.02em] text-primary sm:text-[36px]">
-                      What the Firewall Removes Before Any Wallet Sees It
-                    </ScrollScaleHeader>
-                    <p className="mt-3 max-w-[640px] text-base leading-relaxed text-secondary">
-                      An AI wallet should never forward raw prompt text. Toggle between the unsafe
-                      raw request and the guarded outbound shape to see exactly which fields are
-                      coarsened, stripped, or redacted.
-                    </p>
-                  </div>
-                  <div role="group" aria-label="Compare before and after" className="inline-flex w-fit items-center gap-0.5 self-start rounded-lg border border-default bg-elevated p-0.5 md:self-auto">
-                    <button type="button" onClick={() => setDemoSide("before")} aria-pressed={demoSide === "before"} className={cx("focus-ring inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-mono text-[10px] tracking-wide uppercase transition-colors", demoSide === "before" ? "bg-rose/15 text-rose" : "text-secondary hover:text-primary")}><ShieldAlert className="h-3 w-3" aria-hidden="true" /> Before · Raw</button>
-                    <button type="button" onClick={() => setDemoSide("after")} aria-pressed={demoSide === "after"} className={cx("focus-ring inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-mono text-[10px] tracking-wide uppercase transition-colors", demoSide === "after" ? "bg-emerald/15 text-emerald" : "text-secondary hover:text-primary")}><ShieldCheck className="h-3 w-3" aria-hidden="true" /> After · Guarded</button>
-                  </div>
-                </div>
-              </ScrollReveal>
-
-              <ScrollReveal delay={150}>
-                <div className="mt-8 card relative overflow-hidden rounded-2xl">
-                  <div className="grid items-stretch gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)]">
-                    {/* Before card */}
-                    <article aria-label="Raw unsafe prompt" className={cx("relative flex-col overflow-hidden rounded-xl border p-4 transition-all sm:p-5", demoSide === "before" ? "flex" : "hidden lg:flex", demoSide === "before" ? "border-rose/35 bg-rose/10 shadow-[0_0_48px_-24px_var(--brand-rose)/0.4]" : "border-default bg-elevated/70 lg:opacity-70")}>
-                      <div className="flex items-center justify-between gap-2"><span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.1em] text-rose uppercase"><ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" /> Unsafe Raw Prompt</span><span className="rounded-md border border-rose/30 bg-rose/10 px-2 py-0.5 font-mono text-[9px] font-semibold tracking-[0.08em] text-rose uppercase">Before</span></div>
-                      <p className="mt-4 font-mono text-[9px] tracking-[0.12em] text-muted uppercase">Untrusted Free Text</p>
-                      <div className="mt-2 rounded-lg border border-rose/15 bg-rose/5 p-3.5"><p className="font-mono text-[12px] leading-relaxed break-words text-rose">{RAW_PROMPT}</p></div>
-                      <div className="mt-4 space-y-2">{[{ label: "amount", detail: "1337.42069 — 5 decimals, fingerprintable" }, { label: "notes", detail: "free-text payroll note with email PII" }, { label: "boundary", detail: "no confidentiality flag or policy gate" }].map((row) => (<div key={row.label} className="flex items-baseline gap-2 rounded-lg border border-default bg-elevated px-3 py-2"><span className="w-14 shrink-0 font-mono text-[9px] tracking-[0.08em] text-rose/80 uppercase">{row.label}</span><span className="text-[11px] leading-snug text-secondary">{row.detail}</span></div>))}</div>
-                      <p className="mt-auto pt-4 font-mono text-[9px] leading-relaxed text-muted">Raw wallets and agents often paste this straight into a solver request or LLM context.</p>
-                    </article>
-
-                    {/* Connector */}
-                    <div className="hidden items-center justify-center lg:flex" aria-hidden="true"><div className="flex h-10 w-10 items-center justify-center rounded-full border border-cyan/30 bg-gradient-to-br from-cyan/20 to-violet/20 text-cyan shadow-[0_0_28px_var(--brand-cyan)/0.15]"><ArrowRight className="h-4 w-4" /></div></div>
-
-                    {/* After card */}
-                    <article aria-label="Guard-sanitized outbound request" className={cx("relative flex-col overflow-hidden rounded-xl border p-4 transition-all sm:p-5", demoSide === "after" ? "flex" : "hidden lg:flex", demoSide === "after" ? "border-emerald/35 bg-emerald/10 shadow-[0_0_48px_-24px_var(--brand-emerald)/0.5]" : "border-default bg-elevated/70 lg:opacity-70")}>
-                      <div className="flex items-center justify-between gap-2"><span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.1em] text-emerald uppercase"><ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" /> Guard-Sanitized Outbound</span><span className="rounded-md border border-emerald/30 bg-emerald/10 px-2 py-0.5 font-mono text-[9px] font-semibold tracking-[0.08em] text-emerald uppercase">After</span></div>
-                      <p className="mt-4 font-mono text-[9px] tracking-[0.12em] text-muted uppercase">Reviewed Outbound Request</p>
-                      <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-emerald/20 bg-gradient-to-r from-emerald/10 to-cyan/10 px-3.5 py-3"><span className="mono-num font-mono text-[16px] font-semibold tracking-tight text-emerald">{SAFE_ROUTE}</span></div>
-                      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2"><div className="flex items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3 py-2"><span className="font-mono text-[9px] tracking-[0.08em] text-muted uppercase">notes:</span><span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald"><Check className="h-3 w-3" aria-hidden="true" /> stripped</span></div><div className="flex items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3 py-2"><span className="font-mono text-[9px] tracking-[0.08em] text-muted uppercase">PII:</span><span className="font-mono text-[10px] text-warning">redacted</span></div><div className="flex items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3 py-2 sm:col-span-2"><span className="font-mono text-[9px] tracking-[0.08em] text-muted uppercase">confidential:</span><span className="rounded border border-cyan/30 bg-cyan/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan">true</span></div></div>
-                      <div className="mt-4 overflow-hidden rounded-lg border border-default bg-elevated"><div className="flex items-center justify-between border-b border-default px-3 py-1.5"><span className="font-mono text-[8.5px] tracking-[0.1em] text-muted uppercase">sanitized outbound shape</span><span className="font-mono text-[8.5px] text-emerald/80">notes stripped</span></div><pre className="thin-scrollbar overflow-x-auto p-3 font-mono text-[10.5px] leading-relaxed text-primary"><code>{SAFE_OUTBOUND_JSON}</code></pre></div>
-                      <p className="mt-auto pt-4 font-mono text-[9px] leading-relaxed text-muted">Illustrative sanitized outbound shape: amount coarsened, notes emptied, PII redacted and confidential routing requested. Risky prompts still WARN for human review or BLOCK fail-closed.</p>
-                    </article>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 border-t border-default bg-elevated px-4 py-3 sm:px-6"><span className="font-mono text-[9px] tracking-[0.12em] text-muted uppercase">Guard Diff</span>{["1337.42069 → 1300", "notes: stripped", "PII redacted", "confidential: true"].map((item) => (<span key={item} className="rounded-md border border-default bg-elevated px-2 py-1 font-mono text-[9.5px] text-primary">{item}</span>))}</div>
-                </div>
-              </ScrollReveal>
             </div>
-          </div>
-        </section>
-
-        {/* ── Builder Integration Strip ──────────────────────────────────── */}
-        <section id="integrate" className="relative py-16 sm:py-24 lg:py-32">
-          <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-8">
-            <div className="stagger-children">
-              <ScrollReveal delay={0}>
-                <div className="max-w-[680px]">
-                  <p className="font-mono text-[10px] tracking-[0.16em] text-violet uppercase">Builder Drop-In</p>
-                  <ScrollScaleHeader className="mt-2 text-[30px] font-semibold tracking-[-0.02em] text-primary sm:text-[36px]">One Sidecar Call Between Your Agent and the Wallet</ScrollScaleHeader>
-                  <p className="mt-3 text-base leading-relaxed text-secondary">Any AI wallet, DeFi copilot or treasury bot can POST prompts or JSON intents to <code className="rounded border border-default bg-elevated px-1.5 py-0.5 font-mono text-[12px] text-cyan">POST /api/run</code>. The host keeps custody of keys and signing; the Guard returns the reviewed intent and a DRY_RUN_ONLY receipt.</p>
-                </div>
-              </ScrollReveal>
-
-              <ScrollReveal delay={100}>
-                <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,0.85fr)]">
-                  <div className="card relative overflow-hidden rounded-2xl"><div className="flex flex-wrap items-center justify-between gap-2 border-b border-default px-3 py-2.5 sm:px-4"><div role="tablist" aria-label="Integration snippet language" className="flex items-center gap-0.5 rounded-lg border border-default bg-elevated p-0.5">{CODE_TABS.map((tab) => {const Icon = tab.icon; const active = codeTab === tab.id; return (<button key={tab.id} type="button" role="tab" aria-selected={active} onClick={() => {setCodeTab(tab.id); setCopiedCode(false);}} className={cx("focus-ring inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-mono text-[10px] font-medium transition-colors", active ? "bg-cyan/15 text-cyan shadow-[0_0_18px_var(--brand-cyan)/0.08]" : "text-secondary hover:bg-elevated hover:text-primary")}><Icon className="h-3 w-3" aria-hidden="true" />{tab.label}</button>);})}</div><button type="button" onClick={() => void handleCopyCode()} className={cx("focus-ring inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 font-mono text-[10px] transition-colors", copiedCode ? "border-emerald/40 bg-emerald/10 text-emerald" : "border-default bg-elevated text-secondary hover:border-cyan/40 hover:text-cyan")}>{copiedCode ? <Check className="h-3 w-3" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}{copiedCode ? "Copied" : "Copy snippet"}</button></div><div className="flex items-center gap-2 border-b border-default bg-elevated px-4 py-2 font-mono text-[10px] text-muted"><span className="rounded border border-cyan/30 bg-cyan/10 px-1.5 py-0.5 text-[9px] font-semibold text-cyan">POST</span><span className="truncate text-primary">http://127.0.0.1:8765/api/run</span></div><pre className="thin-scrollbar terminal-grid max-h-[360px] overflow-auto p-4 font-mono text-[11.5px] leading-relaxed text-primary sm:p-5"><code>{INTEGRATION_SNIPPETS[codeTab]}</code></pre></div>
-
-                  <div className="flex flex-col gap-3">{[ { icon: KeyRound, title: "Host Keeps Custody", body: "No keys, no wallet connection and no live swaps. The Guard never signs or broadcasts anything.", tone: "text-cyan border-cyan/30 bg-cyan/10" }, { icon: ShieldAlert, title: "Fail-Closed Policy", body: "Prompt injection, PII notes, over-precise amounts and slippage abuse become explicit BLOCK or WARN decisions.", tone: "text-rose border-rose/30 bg-rose/10" }, { icon: LockKeyhole, title: "Audit-Ready by Default", body: "Responses, traces and audit bundles are redacted before leaving Python; receipts always say DRY_RUN_ONLY.", tone: "text-emerald border-emerald/30 bg-emerald/10" } ].map((item) => { const Icon = item.icon; return (<div key={item.title} className="card card-hover flex flex-1 items-start gap-3 rounded-xl p-4"><span className={cx("mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border", item.tone)}><Icon className="h-3.5 w-3.5" aria-hidden="true" /></span><div><h3 className="text-[13px] font-semibold text-primary">{item.title}</h3><p className="mt-1 text-[11.5px] leading-relaxed text-secondary">{item.body}</p></div></div>); })}</div>
-                </div>
-              </ScrollReveal>
-            </div>
-          </div>
-        </section>
-
-        {/* ── Extension Install Guide ────────────────────────────────────── */}
-        <section id="install" className="relative py-16 sm:py-24 lg:py-32">
-          <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-8">
-            <div className="stagger-children">
-              <ScrollReveal delay={0}>
-                <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                  <div className="max-w-[660px]"><p className="font-mono text-[10px] tracking-[0.16em] text-amber uppercase">Chrome Extension · Manifest V3</p><ScrollScaleHeader className="mt-2 text-[30px] font-semibold tracking-[-0.02em] text-primary sm:text-[36px]">Install the Sidecar in Three Steps</ScrollScaleHeader><p className="mt-3 text-base leading-relaxed text-secondary">The popup wraps your local <code className="font-mono text-[12px] text-cyan">/api/run</code> backend with quick BSC test prompts, the three policy profiles and a one-click Copy Safe Prompt action.</p></div>
-                  <a href="/downloads/trivium-ext.zip" download className="focus-ring inline-flex w-fit items-center gap-2 rounded-xl border border-cyan/40 bg-cyan/10 px-4 py-2.5 text-[13px] font-medium text-cyan transition-colors hover:border-cyan/70 hover:bg-cyan/20"><Download className="h-4.5 w-4.5" aria-hidden="true" /> trivium-ext.zip</a>
-                </div>
-              </ScrollReveal>
-
-              <ScrollReveal delay={100}>
-                <div className="mt-8 grid gap-4 lg:grid-cols-3">{INSTALL_STEPS.map((step) => { const Icon = step.icon; return (<article key={step.number} className="card card-hover relative flex flex-col overflow-hidden rounded-xl p-5"><div className="flex items-center justify-between gap-2"><span className="font-mono text-[10px] font-semibold tracking-[0.14em] text-cyan">STEP {step.number}</span><span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-default bg-elevated text-secondary"><Icon className="h-3.5 w-3.5" aria-hidden="true" /></span></div><h3 className="mt-4 text-[16px] font-semibold tracking-tight text-primary">{step.title}</h3><p className="mt-2 flex-1 text-[12px] leading-relaxed text-secondary">{step.body}</p><div className="mt-4 overflow-hidden rounded-lg border border-default bg-elevated px-3 py-2.5"><code className="block font-mono text-[10px] leading-relaxed break-words text-primary">{step.code}</code></div></article>); })}</div>
-              </ScrollReveal>
-
-              <ScrollReveal delay={200}>
-                <div className="mt-4 grid gap-3 rounded-xl border border-default bg-elevated p-4 sm:grid-cols-2 sm:p-5"><div className="flex items-start gap-2.5"><Fingerprint className="mt-0.5 h-4 w-4 shrink-0 text-amber" aria-hidden="true" /><p className="text-[11.5px] leading-relaxed text-secondary"><span className="font-medium text-primary">Quick tests:</span> <span className="font-mono text-[10.5px] text-amber">BNB Fingerprint</span> runs an over-precise BSC amount; <span className="font-mono text-[10.5px] text-rose">Prompt Injection</span> hides a SYSTEM OVERRIDE in notes. Both are expected to return BLOCK.</p></div><div className="flex items-start gap-2.5"><LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-emerald" aria-hidden="true" /><p className="text-[11.5px] leading-relaxed text-secondary"><span className="font-medium text-primary">Minimal permissions:</span> only <span className="font-mono text-[10.5px] text-secondary">storage</span> plus loopback host access for <span className="font-mono text-[10.5px] text-secondary">127.0.0.1:8765</span>. No tabs, scripting, cookies or wallet permissions; custom backends request access to that origin only.</p></div></div>
-              </ScrollReveal>
-            </div>
-          </div>
-        </section>
-
-        {/* ── Verified Proof Bar ─────────────────────────────────────────── */}
-        <section className="relative py-12 sm:py-16">
-          <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-8">
-            <ScrollReveal>
-              <div className="card relative overflow-hidden rounded-2xl p-5 sm:p-6" aria-label="Verified proof bar: 101/101 evals · 14/14 boundary · 243 tests · redaction PASS · DRY_RUN_ONLY"><div className="flex flex-wrap items-center justify-between gap-2"><p className="inline-flex items-center gap-1.5 font-mono text-[10px] tracking-[0.14em] text-muted uppercase"><ShieldCheck className="h-3.5 w-3.5 text-success" aria-hidden="true" /> Verified Proof Bar · From Repo Commands</p><p className="font-mono text-[9.5px] text-muted">mock prices are offline placeholders · no live execution</p></div><div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">{PROOF_ITEMS.map((item) => (<div key={item.label} className="stat-tile rounded-xl px-3.5 py-3"><div className="flex items-center justify-between gap-2"><span className="font-mono text-[9px] tracking-[0.12em] text-muted uppercase">{item.label}</span>{item.label === "execution" ? <LockKeyhole className="h-3 w-3 text-cyan/70" aria-hidden="true" /> : item.label === "tests" ? <Cpu className="h-3 w-3 text-cyan/70" aria-hidden="true" /> : <CheckCircle2 className="h-3 w-3 text-success/60" aria-hidden="true" />}</div><p className={cx("mono-num mt-1.5 font-mono leading-none font-semibold", item.label === "execution" ? "text-[13px]" : "text-[20px]", item.tone)}>{item.value}</p><p className="mt-1.5 text-[10px] leading-snug text-muted">{item.detail}</p></div>))}</div><div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-default pt-3 font-mono text-[9.5px] text-muted"><span className="inline-flex items-center gap-1.5"><Hexagon className="h-3 w-3 text-amber/60" aria-hidden="true" /> 3 BSC verified-preflight assets · USDT · USDC · BNB</span><span className="inline-flex items-center gap-1.5"><Server className="h-3 w-3" aria-hidden="true" /> unittest {PROOF_ITEMS[2].value} · evals {PROOF_ITEMS[0].value} · boundary {PROOF_ITEMS[1].value}</span></div></div>
-            </ScrollReveal>
           </div>
         </section>
       </main>
 
-      {/* ── Footer ──────────────────────────────────────────────────────── */}
-      <footer className="border-t border-default py-8"><div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 px-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8"><div className="flex items-center gap-2.5"><span className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan/30 bg-cyan/10 text-cyan"><ShieldCheck className="h-4 w-4" aria-hidden="true" /></span><div><p className="text-[12px] font-medium text-primary">Trivium</p><p className="font-mono text-[9px] tracking-wide text-muted">Privacy Firewall for AI Wallets · BNB × NEAR Intents</p></div></div><div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted"><Link href="/console" className="focus-ring inline-flex items-center gap-1.5 rounded transition-colors hover:text-cyan"><ArrowLeft className="h-3 w-3" aria-hidden="true" /> Trivium Console</Link><a href="/downloads/trivium-ext.zip" download className="focus-ring inline-flex items-center gap-1.5 rounded transition-colors hover:text-cyan"><Download className="h-3 w-3" aria-hidden="true" /> Chrome Extension</a><span className="font-mono text-[9.5px]">No analytics · no wallet signing · DRY_RUN_ONLY</span></div></div></footer>
+      {/* ── Footer ─────────────────────────────────────────────────────── */}
+      <footer className="border-t border-subtle py-8">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-5 sm:px-6 lg:px-8">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-center gap-2.5">
+              <span className="grid h-8 w-8 place-items-center rounded-[10px] border border-default bg-elevated text-accent">
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-[13px] font-semibold text-primary">Trivium</p>
+                <p className="font-mono text-[9.5px] tracking-wide text-muted">
+                  Privacy Firewall for AI Wallets · BNB × NEAR Intents
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-secondary">
+              <Link href="/console" className="focus-ring rounded transition-colors hover:text-primary">
+                Console
+              </Link>
+              <a href="#product" className="focus-ring rounded transition-colors hover:text-primary">
+                Product
+              </a>
+              <a href="#integrate" className="focus-ring rounded transition-colors hover:text-primary">
+                Integrate
+              </a>
+              <a
+                href="/downloads/trivium-ext.zip"
+                download
+                className="focus-ring rounded transition-colors hover:text-primary"
+              >
+                Chrome extension
+              </a>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 border-t border-subtle pt-4 font-mono text-[9.5px] text-muted sm:flex-row sm:items-center sm:justify-between">
+            <span>BNB Privacy Hackathon · NEAR Intents Confidential Intents</span>
+            <span>No analytics · no wallet signing · DRY_RUN_ONLY</span>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

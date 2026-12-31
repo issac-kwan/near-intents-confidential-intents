@@ -185,7 +185,8 @@ export default function GuardConsole() {
   const plannerStep = result ? getPlannerStep(result.steps) : undefined;
 
   return (
-    <div className="min-h-screen">
+    <div className="surface-canvas relative min-h-screen">
+      <div className="hero-glow" aria-hidden="true" />
       <TopBar
         config={config}
         ready={ready}
@@ -198,7 +199,7 @@ export default function GuardConsole() {
         requestId={result?.request_id ?? null}
       />
 
-      <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-5 pb-10 lg:px-6 lg:pb-12">
+      <main className="relative z-10 mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 pt-5 pb-12 lg:px-6 lg:pb-14">
         {statusError ? (
           <ErrorBanner
             error={statusError}

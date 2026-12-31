@@ -62,17 +62,17 @@ export function AuditBar({ result }: { result: RunPayload }) {
   return (
     <section
       aria-label="Audit export"
-      className="sticky bottom-3 z-30 rounded-xl border border-white/[0.1] bg-[#070b13]/92 px-4 py-3 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.95)] backdrop-blur-xl"
+      className="sticky bottom-3 z-30 rounded-xl border border-default bg-canvas px-4 py-3 backdrop-blur-xl"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
           <div className="flex min-w-0 items-center gap-1.5">
-            <Fingerprint className="h-3 w-3 shrink-0 text-zinc-600" aria-hidden="true" />
-            <span className="text-[10px] uppercase tracking-[0.12em] text-zinc-500">
+            <Fingerprint className="h-3 w-3 shrink-0 text-muted" aria-hidden="true" />
+            <span className="text-[10px] uppercase tracking-[0.12em] text-muted">
               request_id
             </span>
-            <span className="max-w-[210px] truncate font-mono text-[11px] text-zinc-300 tabular-nums sm:max-w-none">
+            <span className="max-w-[210px] truncate font-mono text-[11px] text-secondary tabular-nums sm:max-w-none">
               {result.request_id}
             </span>
             <button
@@ -83,8 +83,8 @@ export function AuditBar({ result }: { result: RunPayload }) {
               className={cx(
                 "focus-ring inline-flex h-6 w-6 items-center justify-center rounded-md border transition-colors",
                 copied
-                  ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
-                  : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:border-cyan-400/30 hover:text-cyan-200",
+                  ? "border-success/30 bg-success/10 text-success"
+                  : "border-default bg-elevated text-secondary hover:border-accent/30 hover:text-accent",
               )}
             >
               {copied ? (
@@ -98,15 +98,15 @@ export function AuditBar({ result }: { result: RunPayload }) {
             </span>
           </div>
           <div className="flex items-center gap-1.5">
-            <Clock className="h-3 w-3 text-zinc-600" aria-hidden="true" />
-            <span className="text-[10px] uppercase tracking-[0.12em] text-zinc-500">
+            <Clock className="h-3 w-3 text-muted" aria-hidden="true" />
+            <span className="text-[10px] uppercase tracking-[0.12em] text-muted">
               total
             </span>
-            <span className="font-mono text-[11px] text-zinc-300 tabular-nums">
+            <span className="font-mono text-[11px] text-secondary tabular-nums">
               {formatMs(result.timings_ms?.total)}
             </span>
           </div>
-          <span className="hidden font-mono text-[10px] text-zinc-600 sm:inline">
+          <span className="hidden font-mono text-[10px] text-muted sm:inline">
             profile: {result.profile}
           </span>
         </div>
@@ -114,7 +114,7 @@ export function AuditBar({ result }: { result: RunPayload }) {
         <div className="flex flex-wrap items-center gap-2">
           <span
             title="Audit exports are built only from the server-redacted response — no raw PII or secrets"
-            className="hidden items-center gap-1 rounded-md border border-emerald-400/20 bg-emerald-500/[0.07] px-2 py-1 font-mono text-[9px] tracking-[0.1em] text-emerald-300/85 uppercase sm:inline-flex"
+            className="hidden items-center gap-1 rounded-md border border-success/20 bg-success/10 px-2 py-1 font-mono text-[9px] tracking-[0.1em] text-success uppercase sm:inline-flex"
           >
             <ShieldCheck className="h-3 w-3" aria-hidden="true" />
             redacted export
@@ -122,22 +122,22 @@ export function AuditBar({ result }: { result: RunPayload }) {
           <button
             type="button"
             onClick={handleDownloadMarkdown}
-            className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.03] px-3 py-1.5 text-[11px] font-semibold text-zinc-200 transition-colors hover:border-cyan-400/30 hover:bg-cyan-500/10 hover:text-cyan-100"
+            className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-default bg-elevated px-3 py-1.5 text-[11px] font-semibold text-primary transition-colors hover:border-accent/30 hover:bg-accent/10 hover:text-accent"
           >
-            <FileText className="h-3.5 w-3.5 text-cyan-300/80" aria-hidden="true" />
+            <FileText className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
             Export Audit .md
           </button>
           <button
             type="button"
             onClick={handleDownloadJson}
-            className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.03] px-3 py-1.5 text-[11px] font-semibold text-zinc-200 transition-colors hover:border-indigo-400/30 hover:bg-indigo-500/10 hover:text-indigo-100"
+            className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-default bg-elevated px-3 py-1.5 text-[11px] font-semibold text-primary transition-colors hover:border-info/30 hover:bg-info/10 hover:text-info"
           >
-            <FileJson className="h-3.5 w-3.5 text-indigo-300/80" aria-hidden="true" />
+            <FileJson className="h-3.5 w-3.5 text-info" aria-hidden="true" />
             Export Audit .json
           </button>
         </div>
       </div>
-      <p className="mt-2 font-mono text-[9px] tracking-wide text-zinc-600">
+      <p className="mt-2 font-mono text-[9px] tracking-wide text-muted">
         Exports contain only the already-redacted trace · .md from backend audit_md · .json from the
         displayed response
       </p>

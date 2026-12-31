@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  Activity,
   ArrowLeft,
   Check,
   Copy,
@@ -121,80 +120,51 @@ export function TopBar({
     <header className="glass-bar sticky top-0 z-40">
       <div className="top-sheen pointer-events-none h-px w-full" aria-hidden="true" />
       <div className="mx-auto w-full max-w-[1440px] px-4 lg:px-6">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 py-3">
-          {/* Brand */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 py-2.5">
+          {/* Brand / breadcrumb */}
           <div className="flex min-w-0 items-center gap-2.5">
             <Link
               href="/"
               title="Back to overview"
               aria-label="Back to overview"
-              className="focus-ring inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.025] text-zinc-500 transition-colors hover:border-cyan-400/30 hover:text-cyan-200"
+              className="focus-ring inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-default bg-elevated text-secondary transition-colors hover:border-strong hover:text-primary"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-cyan-400/25 bg-gradient-to-br from-cyan-500/20 via-violet-500/10 to-transparent shadow-[0_0_32px_rgba(34,211,238,0.14)]">
-                <ShieldCheck className="h-5 w-5 text-cyan-300" aria-hidden="true" />
-                <span
-                  aria-hidden="true"
-                  className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-surface-0 bg-emerald-400"
-                />
-              </div>
-              <div className="min-w-0">
-                <h1 className="truncate text-[15px] font-semibold tracking-tight text-zinc-50 sm:text-base">
-                  Trivium
-                </h1>
-                <p className="font-mono text-[10px] tracking-[0.08em] text-zinc-500 uppercase">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-default bg-elevated text-accent">
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 leading-tight">
+                <div className="flex items-center gap-1.5 font-mono text-[13px]">
+                  <span className="font-semibold tracking-tight text-primary">trivium</span>
+                  <span className="text-muted" aria-hidden="true">/</span>
+                  <span className="text-secondary">console</span>
+                </div>
+                <p className="hidden truncate font-mono text-[9.5px] tracking-[0.06em] text-muted sm:block">
                   BNB Privacy Hackathon · NEAR Intents
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Signals */}
-          <div className="flex flex-1 flex-wrap items-center gap-2 lg:justify-center">
-            <span
-              title={`BNB Chain / BSC support · verified preflight assets: ${bscAssetSymbols}`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/25 bg-amber-500/10 px-2 py-1 font-mono text-[10px] font-semibold tracking-[0.08em] text-amber-200 uppercase whitespace-nowrap"
-            >
-              <Hexagon className="h-3 w-3 fill-amber-400/20 text-amber-300" aria-hidden="true" />
-              BNB Chain / BSC
-              <span className="ml-0.5 hidden rounded border border-amber-400/20 bg-amber-400/10 px-1 py-px text-[9px] font-medium text-amber-200/80 sm:inline">
-                {bscAssetCount} preflight assets
-              </span>
-            </span>
-
-            <span
+          {/* Runtime signals */}
+          <div className="flex flex-1 flex-wrap items-center gap-1.5 lg:justify-center">
+            <StatusBadge
+              tone={isLiveReadOnly ? "emerald" : "zinc"}
+              dot
               title={`llm_mode: ${llmMode} · adapter_mode: ${adapterMode} · execution_mode: ${execution} · live execution is never enabled`}
-              className={cx(
-                "inline-flex items-center gap-2 rounded-md border px-2.5 py-1 font-mono text-[10px] font-semibold tracking-[0.1em] uppercase whitespace-nowrap transition-colors",
-                isLiveReadOnly
-                  ? "border-emerald-400/45 bg-gradient-to-r from-emerald-500/20 to-cyan-500/15 text-emerald-100 shadow-[0_0_24px_rgba(16,185,129,0.18)]"
-                  : "border-emerald-400/25 bg-emerald-500/12 text-emerald-300",
-              )}
             >
-              <span
-                aria-hidden="true"
-                className={cx(
-                  "h-1.5 w-1.5 rounded-full",
-                  isLiveReadOnly ? "bg-emerald-300" : "bg-emerald-400",
-                )}
-              />
               {isLiveReadOnly ? "LIVE READ-ONLY" : "MOCK"}
-            </span>
+            </StatusBadge>
 
-            <span
+            <StatusBadge
+              tone="zinc"
+              icon={<Cpu className="h-3 w-3 opacity-80" aria-hidden="true" />}
               title={`llm_mode: ${llmMode} · separate from adapter_mode: ${adapterMode} · execution_mode: ${execution}`}
-              className={cx(
-                "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[10px] font-medium tracking-[0.08em] uppercase whitespace-nowrap",
-                llmMode === "live"
-                  ? "border-violet-400/25 bg-violet-500/[0.08] text-violet-200/90"
-                  : "border-white/[0.08] bg-white/[0.025] text-zinc-400",
-              )}
             >
-              <Cpu className="h-3 w-3 opacity-70" aria-hidden="true" />
               LLM: {llmLabel}
-            </span>
+            </StatusBadge>
 
             <button
               type="button"
@@ -203,7 +173,7 @@ export function TopBar({
               aria-label={`Readiness check from /readyz: ${
                 loading ? "checking" : isReady ? "ready" : "not ready"
               }. Click to re-check.`}
-              className="focus-ring rounded-md"
+              className="focus-ring rounded-full"
             >
               <StatusBadge
                 tone={loading ? "amber" : isReady ? "emerald" : "rose"}
@@ -221,18 +191,26 @@ export function TopBar({
             >
               {execution.toUpperCase()}
             </StatusBadge>
+
+            <span
+              title={`BNB Chain / BSC support · verified preflight assets: ${bscAssetSymbols}`}
+              className="hidden items-center gap-1.5 rounded-full border border-warning/30 bg-warning/10 px-2.5 py-1 font-mono text-[10px] font-semibold tracking-[0.06em] text-warning uppercase whitespace-nowrap xl:inline-flex"
+            >
+              <Hexagon className="h-3 w-3" aria-hidden="true" />
+              BNB / BSC · {bscAssetCount} preflight
+            </span>
           </div>
 
           {/* Controls */}
           <div className="flex flex-wrap items-center gap-2">
             {requestId ? (
-              <div className="flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.025] py-1 pr-1 pl-2">
-                <span className="font-mono text-[9px] tracking-[0.12em] text-zinc-500 uppercase">
+              <div className="flex items-center gap-1.5 rounded-full border border-default bg-elevated py-1 pr-1 pl-2.5">
+                <span className="font-mono text-[9px] tracking-[0.12em] text-muted uppercase">
                   req
                 </span>
                 <span
                   title={requestId}
-                  className="mono-num max-w-[128px] truncate text-[10px] text-zinc-300"
+                  className="mono-num max-w-[120px] truncate font-mono text-[10px] text-secondary"
                 >
                   {requestId}
                 </span>
@@ -242,10 +220,10 @@ export function TopBar({
                   aria-label="Copy request ID"
                   title={copiedId ? "Copied" : "Copy request ID"}
                   className={cx(
-                    "focus-ring inline-flex h-6 w-6 items-center justify-center rounded border transition-colors",
+                    "focus-ring inline-flex h-6 w-6 items-center justify-center rounded-full border transition-colors",
                     copiedId
-                      ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
-                      : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:border-cyan-400/30 hover:text-cyan-200",
+                      ? "border-success/40 bg-success/10 text-success"
+                      : "border-default bg-surface text-secondary hover:border-strong hover:text-primary",
                   )}
                 >
                   {copiedId ? (
@@ -264,7 +242,7 @@ export function TopBar({
               <button
                 type="button"
                 onClick={onRetryStatus}
-                className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition-colors hover:border-cyan-400/30 hover:text-cyan-200"
+                className="btn btn-secondary focus-ring h-8 gap-1.5 px-3 text-[11px] font-medium"
               >
                 <RefreshCw className="h-3 w-3" aria-hidden="true" />
                 Reconnect
@@ -274,14 +252,13 @@ export function TopBar({
             <ThemeToggle />
 
             <div className="flex items-center gap-2">
-              <span className="hidden items-center gap-1 font-mono text-[9px] tracking-[0.14em] text-zinc-500 uppercase xl:inline-flex">
-                <Activity className="h-3 w-3" aria-hidden="true" />
+              <span className="hidden items-center gap-1 font-mono text-[9px] tracking-[0.14em] text-muted uppercase xl:inline-flex">
                 Policy
               </span>
               <div
                 role="group"
                 aria-label="Policy profile"
-                className="flex items-center gap-0.5 rounded-lg border border-white/[0.09] bg-surface-2/50 p-0.5"
+                className="flex items-center gap-0.5 rounded-full border border-default bg-canvas p-0.5"
               >
                 {profiles.map((profile) => {
                   const active = profile.name === policy;
@@ -293,10 +270,10 @@ export function TopBar({
                       aria-pressed={active}
                       title={profile.description}
                       className={cx(
-                        "focus-ring rounded-md px-2 py-1.5 font-mono text-[10px] font-medium tracking-tight transition-colors",
+                        "focus-ring rounded-full px-2.5 py-1 font-mono text-[10px] font-medium tracking-tight transition-colors",
                         active
-                          ? "border border-cyan-400/25 bg-cyan-500/[0.12] text-cyan-100 shadow-[0_0_18px_rgba(34,211,238,0.08)]"
-                          : "border border-transparent text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-200",
+                          ? "bg-accent/15 text-accent"
+                          : "text-muted hover:bg-elevated hover:text-primary",
                       )}
                     >
                       {profile.name}
@@ -309,43 +286,42 @@ export function TopBar({
         </div>
 
         {/* Thin runtime truth strip */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/[0.05] py-1.5 font-mono text-[10px] text-zinc-500">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-subtle py-1.5 font-mono text-[10px] text-muted">
           <span>
-            profile: <span className="text-zinc-300">{policy}</span>
+            profile: <span className="text-secondary">{policy}</span>
           </span>
           {selectedProfile?.description ? (
-            <span className="hidden max-w-[520px] truncate font-sans text-[10px] text-zinc-500 sm:inline">
+            <span className="hidden max-w-[480px] truncate font-sans text-[10px] text-muted sm:inline">
               {selectedProfile.description}
             </span>
           ) : null}
           <span className="ml-auto hidden items-center gap-1.5 sm:inline-flex">
-            <Cpu className="h-3 w-3 text-zinc-500" aria-hidden="true" />
-            llm: <span className="text-zinc-400">{llmMode}</span>
-            <span className="text-zinc-600">/</span>
-            <Server className="h-3 w-3 text-zinc-500" aria-hidden="true" />
-            adapter: <span className="text-zinc-400">{adapterMode}</span>
-            <span className="text-zinc-600">/</span>
+            <Cpu className="h-3 w-3" aria-hidden="true" />
+            llm: <span className="text-secondary">{llmMode}</span>
+            <span className="text-muted/60" aria-hidden="true">/</span>
+            <Server className="h-3 w-3" aria-hidden="true" />
+            adapter: <span className="text-secondary">{adapterMode}</span>
+            <span className="text-muted/60" aria-hidden="true">/</span>
             {isLiveReadOnly
               ? "Agent API dry quotes (read-only) · no live swaps"
               : "mock prices are offline placeholders"}
+            <span className="text-muted/60" aria-hidden="true">/</span>
+            BSC: <span className="text-secondary">{bscAssetSymbols}</span>
           </span>
         </div>
       </div>
 
       {!loading && ready && !ready.ready ? (
-        <div
-          role="alert"
-          className="border-t border-rose-400/30 bg-gradient-to-r from-rose-500/15 to-rose-600/10"
-        >
+        <div role="alert" className="border-t border-danger/30 bg-danger/10">
           <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-2 text-[10px] lg:px-6">
-            <span className="inline-flex items-center gap-1.5 rounded border border-rose-400/35 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-[0.12em] text-rose-100 uppercase">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-danger/40 bg-danger/15 px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.12em] text-danger uppercase">
               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
               FAIL-CLOSED
             </span>
-            <span className="font-mono font-semibold text-rose-100">
+            <span className="font-mono font-semibold text-danger">
               /readyz returned 503 — not ready{ready.code ? ` (${ready.code})` : ""}: {failClosedDetail}
             </span>
-            <span className="text-rose-200/80">{failClosedHint}</span>
+            <span className="text-secondary">{failClosedHint}</span>
           </div>
         </div>
       ) : null}

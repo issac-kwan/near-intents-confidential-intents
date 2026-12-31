@@ -34,36 +34,31 @@ const PRESET_ICONS: Record<PresetIcon, typeof ArrowLeftRight> = {
 
 const TONE_STYLES: Record<
   PresetTone,
-  { icon: string; active: string; wash: string; badge: "emerald" | "amber" | "rose" | "cyan" | "violet" }
+  { icon: string; active: string; badge: "emerald" | "amber" | "rose" | "cyan" | "violet" }
 > = {
   emerald: {
-    icon: "text-emerald-300",
-    active: "border-emerald-400/45 bg-emerald-500/[0.08] shadow-[0_0_28px_-10px_rgba(16,185,129,0.5)]",
-    wash: "from-emerald-500/[0.09]",
+    icon: "text-success",
+    active: "border-success/50 bg-success/10",
     badge: "emerald",
   },
   amber: {
-    icon: "text-amber-300",
-    active: "border-amber-400/45 bg-amber-500/[0.08] shadow-[0_0_28px_-10px_rgba(245,158,11,0.45)]",
-    wash: "from-amber-500/[0.09]",
+    icon: "text-warning",
+    active: "border-warning/50 bg-warning/10",
     badge: "amber",
   },
   rose: {
-    icon: "text-rose-300",
-    active: "border-rose-400/45 bg-rose-500/[0.08] shadow-[0_0_28px_-10px_rgba(244,63,94,0.45)]",
-    wash: "from-rose-500/[0.09]",
+    icon: "text-danger",
+    active: "border-danger/50 bg-danger/10",
     badge: "rose",
   },
   cyan: {
-    icon: "text-cyan-300",
-    active: "border-cyan-400/45 bg-cyan-500/[0.08] shadow-[0_0_28px_-10px_rgba(34,211,238,0.45)]",
-    wash: "from-cyan-500/[0.09]",
+    icon: "text-accent",
+    active: "border-accent/50 bg-accent/10",
     badge: "cyan",
   },
   violet: {
-    icon: "text-violet-300",
-    active: "border-violet-400/45 bg-violet-500/[0.08] shadow-[0_0_28px_-10px_rgba(139,92,246,0.45)]",
-    wash: "from-violet-500/[0.09]",
+    icon: "text-info",
+    active: "border-info/50 bg-info/10",
     badge: "violet",
   },
 };
@@ -136,32 +131,32 @@ export function Composer({
       <div className="top-sheen pointer-events-none absolute inset-x-0 top-0 h-px" aria-hidden="true" />
 
       {/* Scenario Lab */}
-      <div className="border-b border-white/[0.06] p-4 sm:p-5">
+      <div className="border-b border-subtle p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <div className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-md border border-cyan-400/20 bg-cyan-500/10">
-              <Sparkles className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+            <div className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-md border border-accent/20 bg-accent/10">
+              <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
             </div>
             <div>
               <h2
                 id="composer-heading"
-                className="text-sm font-semibold tracking-tight text-zinc-100"
+                className="text-sm font-semibold tracking-tight text-primary"
               >
                 Scenario Lab
               </h2>
-              <p className="mt-0.5 text-[11px] text-zinc-500">
+              <p className="mt-0.5 text-[11px] text-muted">
                 Pick an attack / defence scenario on BNB Chain (BSC) · every run stays dry-run only
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="route-chip rounded-md px-2 py-1 font-mono text-[10px] text-zinc-400">
+            <span className="route-chip rounded-md px-2 py-1 font-mono text-[10px] text-secondary">
               BNB · WBNB→BNB
             </span>
-            <span className="route-chip rounded-md px-2 py-1 font-mono text-[10px] text-zinc-400">
+            <span className="route-chip rounded-md px-2 py-1 font-mono text-[10px] text-secondary">
               USDT / USDC on BSC
             </span>
-            <span className="route-chip rounded-md px-2 py-1 font-mono text-[10px] text-zinc-400">
+            <span className="route-chip rounded-md px-2 py-1 font-mono text-[10px] text-secondary">
               Base ↔ BSC
             </span>
           </div>
@@ -181,31 +176,24 @@ export function Composer({
                 disabled={running}
                 aria-pressed={active}
                 className={cx(
-                  "focus-ring group relative flex flex-col gap-2 overflow-hidden rounded-lg border p-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50",
+                  "focus-ring group relative flex flex-col gap-2 overflow-hidden rounded-xl border p-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50",
                   active
                     ? tone.active
-                    : "border-white/[0.08] bg-white/[0.018] hover:border-white/[0.18] hover:bg-white/[0.04]",
+                    : "border-default bg-canvas/50 hover:border-strong hover:bg-elevated",
                 )}
               >
-                <span
-                  aria-hidden="true"
-                  className={cx(
-                    "pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b to-transparent opacity-70",
-                    tone.wash,
-                  )}
-                />
                 <span className="relative flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5">
                     <span
                       className={cx(
-                        "inline-flex h-6 w-6 items-center justify-center rounded border border-white/[0.08] bg-black/25",
+                        "inline-flex h-6 w-6 items-center justify-center rounded border border-default bg-canvas",
                         tone.icon,
                       )}
                     >
                       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                     </span>
                     {active ? (
-                      <span className="inline-flex items-center gap-1 font-mono text-[9px] tracking-wider text-cyan-300 uppercase">
+                      <span className="inline-flex items-center gap-1 font-mono text-[9px] tracking-wider text-accent uppercase">
                         <Check className="h-3 w-3" aria-hidden="true" />
                         loaded
                       </span>
@@ -214,23 +202,23 @@ export function Composer({
                   <StatusBadge tone={OUTCOME_TONE[preset.outcome]}>{preset.outcome}</StatusBadge>
                 </span>
 
-                <span className="relative block text-[12px] leading-snug font-semibold text-zinc-100">
+                <span className="relative block text-[12px] leading-snug font-semibold text-primary">
                   {preset.label}
                 </span>
 
                 <span className="relative flex flex-wrap items-center gap-1">
-                  <span className="route-chip mono-num rounded px-1.5 py-0.5 text-[9px] text-zinc-300">
+                  <span className="route-chip mono-num rounded px-1.5 py-0.5 text-[9px] text-secondary">
                     {preset.pair}
                   </span>
-                  <span className="rounded border border-amber-400/20 bg-amber-400/[0.07] px-1.5 py-0.5 font-mono text-[9px] text-amber-200/90">
+                  <span className="rounded border border-warning/20 bg-warning/10 px-1.5 py-0.5 font-mono text-[9px] text-warning">
                     {preset.chains}
                   </span>
                 </span>
 
-                <span className="relative line-clamp-2 block text-[10px] leading-relaxed text-zinc-500">
+                <span className="relative line-clamp-2 block text-[10px] leading-relaxed text-muted">
                   {preset.description}
                 </span>
-                <span className="relative mt-auto block font-mono text-[9px] tracking-wide text-zinc-600 uppercase transition-colors group-hover:text-zinc-400">
+                <span className="relative mt-auto block font-mono text-[9px] tracking-wide text-muted uppercase transition-colors group-hover:text-secondary">
                   {preset.mechanic}
                 </span>
               </button>
@@ -243,10 +231,10 @@ export function Composer({
       <div className="p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Terminal className="h-3.5 w-3.5 text-cyan-300/80" aria-hidden="true" />
+            <Terminal className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
             <label
               htmlFor="command-input"
-              className="font-mono text-[10px] font-semibold tracking-[0.14em] text-zinc-400 uppercase"
+              className="font-mono text-[10px] font-semibold tracking-[0.14em] text-secondary uppercase"
             >
               Command composer
             </label>
@@ -254,7 +242,7 @@ export function Composer({
           <div
             role="group"
             aria-label="Input mode"
-            className="flex items-center gap-0.5 rounded-md border border-white/[0.09] bg-black/25 p-0.5"
+            className="flex items-center gap-0.5 rounded-md border border-default bg-canvas p-0.5"
           >
             <button
               type="button"
@@ -264,8 +252,8 @@ export function Composer({
               className={cx(
                 "focus-ring rounded px-2 py-1 font-mono text-[10px] transition-colors disabled:opacity-50",
                 mode === "natural"
-                  ? "bg-cyan-500/[0.12] text-cyan-200"
-                  : "text-zinc-500 hover:text-zinc-300",
+                  ? "bg-accent/10 text-accent"
+                  : "text-muted hover:text-secondary",
               )}
             >
               Natural language
@@ -278,8 +266,8 @@ export function Composer({
               className={cx(
                 "focus-ring inline-flex items-center gap-1 rounded px-2 py-1 font-mono text-[10px] transition-colors disabled:opacity-50",
                 mode === "json"
-                  ? "bg-violet-500/[0.15] text-violet-200"
-                  : "text-zinc-500 hover:text-zinc-300",
+                  ? "bg-info/10 text-info"
+                  : "text-muted hover:text-secondary",
               )}
             >
               <Braces className="h-3 w-3" aria-hidden="true" />
@@ -288,11 +276,11 @@ export function Composer({
           </div>
         </div>
 
-        <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+        <p className="mt-2 text-[11px] leading-relaxed text-muted">
           {activePreset ? (
             <>
-              <span className="font-medium text-zinc-300">{activePreset.label}</span>
-              <span className="mx-1.5 text-zinc-700">·</span>
+              <span className="font-medium text-secondary">{activePreset.label}</span>
+              <span className="mx-1.5 text-muted">·</span>
               {activePreset.description}
             </>
           ) : mode === "json" ? (
@@ -320,18 +308,18 @@ export function Composer({
             }
             aria-describedby="composer-hint"
             className={cx(
-              "focus-ring thin-scrollbar terminal-grid block min-h-[124px] w-full resize-y rounded-lg border bg-[#04070d]/90 p-3.5 font-mono text-[13px] leading-relaxed text-zinc-100 placeholder:text-zinc-600 transition-colors hover:border-white/[0.16] focus:border-cyan-400/50",
-              mode === "json" ? "border-violet-400/20" : "border-white/[0.09]",
+              "focus-ring thin-scrollbar terminal-grid block min-h-[124px] w-full resize-y rounded-lg border bg-canvas py-3.5 pr-16 pl-3.5 font-mono text-[13px] leading-relaxed text-primary placeholder:text-muted transition-colors",
+              mode === "json" ? "border-info/30" : "border-default",
             )}
           />
-          <span className="pointer-events-none absolute top-2.5 right-3 font-mono text-[9px] tracking-wider text-zinc-600 uppercase">
+          <span className="pointer-events-none absolute top-2.5 right-3 font-mono text-[9px] tracking-wider text-muted uppercase">
             {mode === "json" || looksLikeJson ? "json intent" : `${value.length} chars`}
           </span>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p id="composer-hint" className="text-[11px] text-zinc-500">
-            <kbd className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+          <p id="composer-hint" className="text-[11px] text-muted">
+            <kbd className="rounded border border-default bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-secondary">
               ⌘/Ctrl + Enter
             </kbd>{" "}
             runs the pipeline · responses are redacted before reaching the browser
@@ -341,7 +329,7 @@ export function Composer({
             onClick={onRun}
             disabled={running}
             aria-busy={running}
-            className="focus-ring inline-flex min-w-[168px] items-center justify-center gap-2 rounded-lg border border-cyan-400/35 bg-[linear-gradient(120deg,rgba(34,211,238,0.2),rgba(139,92,246,0.22))] px-4 py-2.5 text-sm font-semibold text-cyan-50 shadow-[0_0_32px_-8px_rgba(34,211,238,0.4)] transition-all hover:border-cyan-300/55 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-55"
+            className="btn btn-primary focus-ring min-w-[190px] px-5 py-2.5 text-[13px]"
           >
             {running ? (
               <>

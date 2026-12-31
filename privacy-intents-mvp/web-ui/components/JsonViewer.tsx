@@ -21,18 +21,18 @@ function tokenizeJson(text: string): Token[] {
       tokens.push({ text: text.slice(lastIndex, match.index) });
     }
     if (match[2]) {
-      tokens.push({ text: match[1], className: "text-sky-300" });
-      tokens.push({ text: match[2], className: "text-zinc-500" });
+      tokens.push({ text: match[1], className: "text-info" });
+      tokens.push({ text: match[2], className: "text-muted" });
     } else if (match[3]) {
       const value = match[3];
       tokens.push({
         text: value,
-        className: value === "null" ? "text-zinc-500" : "text-indigo-300",
+        className: value === "null" ? "text-muted" : "text-info",
       });
     } else if (match[4]) {
-      tokens.push({ text: match[4], className: "text-amber-300" });
+      tokens.push({ text: match[4], className: "text-warning" });
     } else {
-      tokens.push({ text: match[0], className: "text-emerald-300" });
+      tokens.push({ text: match[0], className: "text-success" });
     }
     lastIndex = match.index + match[0].length;
   }
@@ -64,7 +64,7 @@ export function JsonViewer({
   return (
     <pre
       className={cx(
-        "thin-scrollbar overflow-auto rounded-lg border border-white/[0.06] bg-[#060910]/90 p-3 font-mono text-[11px] leading-relaxed tabular-nums",
+        "thin-scrollbar overflow-auto rounded-lg border border-subtle bg-canvas p-3 font-mono text-[11px] leading-relaxed tabular-nums",
         maxHeightClass,
         className,
       )}

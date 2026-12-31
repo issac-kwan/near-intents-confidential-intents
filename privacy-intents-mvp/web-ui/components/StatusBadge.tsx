@@ -5,24 +5,23 @@ import type { Tone } from "@/lib/tone";
 export type { Tone };
 
 const TONE_CLASSES: Record<Tone, string> = {
-  emerald:
-    "border-emerald-400/25 bg-emerald-500/10 text-emerald-300",
-  amber: "border-amber-400/25 bg-amber-500/10 text-amber-300",
-  rose: "border-rose-400/25 bg-rose-500/10 text-rose-300",
-  cyan: "border-cyan-400/25 bg-cyan-500/10 text-cyan-300",
-  indigo: "border-indigo-400/25 bg-indigo-500/10 text-indigo-300",
-  violet: "border-violet-400/25 bg-violet-500/10 text-violet-300",
-  zinc: "border-white/[0.09] bg-white/[0.03] text-zinc-400",
+  emerald: "border-success/30 bg-success/10 text-success",
+  amber: "border-warning/30 bg-warning/10 text-warning",
+  rose: "border-danger/30 bg-danger/10 text-danger",
+  cyan: "border-accent/30 bg-accent/10 text-accent",
+  indigo: "border-info/30 bg-info/10 text-info",
+  violet: "border-info/30 bg-info/10 text-info",
+  zinc: "border-default bg-elevated text-secondary",
 };
 
 const DOT_CLASSES: Record<Tone, string> = {
-  emerald: "bg-emerald-400",
-  amber: "bg-amber-400",
-  rose: "bg-rose-400",
-  cyan: "bg-cyan-400",
-  indigo: "bg-indigo-400",
-  violet: "bg-violet-400",
-  zinc: "bg-zinc-500",
+  emerald: "bg-success",
+  amber: "bg-warning",
+  rose: "bg-danger",
+  cyan: "bg-accent",
+  indigo: "bg-info",
+  violet: "bg-info",
+  zinc: "bg-muted",
 };
 
 export function StatusBadge({
@@ -46,7 +45,7 @@ export function StatusBadge({
     <span
       title={title}
       className={cx(
-        "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] whitespace-nowrap tabular-nums",
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] whitespace-nowrap tabular-nums",
         TONE_CLASSES[tone],
         className,
       )}
@@ -55,7 +54,7 @@ export function StatusBadge({
         <span
           aria-hidden="true"
           className={cx(
-            "h-1.5 w-1.5 rounded-full",
+            "h-1.5 w-1.5 shrink-0 rounded-full",
             DOT_CLASSES[tone],
             pulse && "animate-soft-pulse",
           )}

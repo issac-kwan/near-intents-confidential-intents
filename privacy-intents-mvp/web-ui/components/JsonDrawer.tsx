@@ -16,16 +16,16 @@ export function JsonDrawer({
   const panelId = useId();
 
   return (
-    <div className="mt-3 border-t border-white/[0.06] pt-3">
+    <div className="mt-3 border-t border-subtle pt-3">
       <button
         type="button"
         onClick={() => setOpen((previous) => !previous)}
         aria-expanded={open}
         aria-controls={panelId}
-        className="focus-ring flex w-full items-center justify-between gap-2 rounded-md px-1 py-1 text-left text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-200"
+        className="focus-ring flex w-full items-center justify-between gap-2 rounded-md px-1 py-1 text-left text-[11px] font-medium text-secondary transition-colors hover:text-primary"
       >
         <span className="inline-flex items-center gap-1.5">
-          <Braces className="h-3.5 w-3.5 text-cyan-400/80" aria-hidden="true" />
+          <Braces className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
           {open ? "Hide JSON" : label}
         </span>
         <ChevronDown

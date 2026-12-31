@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react";
 
 export type Theme = "light" | "dark" | "system";
 
@@ -12,9 +12,14 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-function getInitialTheme(fallback: Theme = "system"): Theme {
+function isTheme(value: string | null): value is Theme {
+  return value === "light" || value === "dark" || value === "system";
+}
+
+function getStoredTheme(fallback: Theme): Theme {
   if (typeof window === "undefined") return fallback;
-  return (localStorage.getItem("theme") as Theme | null) ?? fallback;
+  const stored = window.localStorage.getItem("theme");
+  return isTheme(stored) ? stored : fallback;
 }
 
 function getResolvedTheme(theme: Theme): "light" | "dark" {
@@ -25,27 +30,46 @@ function getResolvedTheme(theme: Theme): "light" | "dark" {
   return theme;
 }
 
-export function ThemeProvider({ children, defaultTheme = "system" }: { children: ReactNode; defaultTheme?: Theme }) {
-  const [theme, setThemeState] = useState<Theme>(() => getInitialTheme(defaultTheme));
-  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() => getResolvedTheme(theme));
+function applyTheme(resolved: "light" | "dark") {
+  const root = document.documentElement;
+  root.setAttribute("data-theme", resolved);
+  root.classList.remove("light", "dark");
+  root.classList.add(resolved);
+}
+
+export function ThemeProvider({ children, defaultTheme = "dark" }: { children: ReactNode; defaultTheme?: Theme }) {
+  // Always start from the fallback so SSR and the first client render agree;
+  // the pre-paint script in layout.tsx already applied the stored theme.
+  const [theme, setThemeState] = useState<Theme>(defaultTheme);
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() => getResolvedTheme(defaultTheme));
 
   const setTheme = useCallback((newTheme: Theme) => {
     setThemeState(newTheme);
     if (typeof window !== "undefined") {
-      localStorage.setItem("theme", newTheme);
+      try {
+        window.localStorage.setItem("theme", newTheme);
+      } catch {
+        // storage may be unavailable (private mode); theming still works
+      }
     }
   }, []);
 
+  // Adopt a stored preference after mount (no hydration mismatch).
   useEffect(() => {
-    const root = document.documentElement;
+    const stored = getStoredTheme(defaultTheme);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration of the persisted preference
+    if (stored !== defaultTheme) setThemeState(stored);
+  }, [defaultTheme]);
+
+  // Keep the DOM in sync with the selected theme.
+  useEffect(() => {
     const resolved = getResolvedTheme(theme);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- keep resolvedTheme in sync with the DOM attribute
     setResolvedTheme(resolved);
-    root.setAttribute("data-theme", resolved);
-    root.classList.remove("light", "dark");
-    root.classList.add(resolved);
+    applyTheme(resolved);
   }, [theme]);
 
+  // Follow OS changes while "system" is selected.
   useEffect(() => {
     if (theme !== "system") return;
 
@@ -53,10 +77,7 @@ export function ThemeProvider({ children, defaultTheme = "system" }: { children:
     const handleChange = (e: MediaQueryListEvent) => {
       const resolved = e.matches ? "dark" : "light";
       setResolvedTheme(resolved);
-      const root = document.documentElement;
-      root.setAttribute("data-theme", resolved);
-      root.classList.remove("light", "dark");
-      root.classList.add(resolved);
+      applyTheme(resolved);
     };
 
     mediaQuery.addEventListener("change", handleChange);

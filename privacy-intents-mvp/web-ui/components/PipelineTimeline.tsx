@@ -38,7 +38,7 @@ function Connector() {
   return (
     <span
       aria-hidden="true"
-      className="absolute top-[34px] left-full z-20 hidden h-4 w-4 items-center justify-center rounded-full border border-white/15 bg-[#05070c] text-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.25)] lg:flex"
+      className="absolute top-[34px] left-full z-20 hidden h-4 w-4 items-center justify-center rounded-full border border-default bg-canvas text-accent lg:flex"
     >
       <ArrowRight className="h-2.5 w-2.5" />
     </span>
@@ -72,26 +72,26 @@ function StageHeader({
     <>
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="mono-num flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/[0.1] bg-black/30 text-[10px] tracking-wide text-zinc-400">
+          <span className="mono-num flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-default bg-canvas text-[10px] tracking-wide text-secondary">
             {number}
           </span>
           <div className="min-w-0">
-            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-zinc-100">
-              <span className="text-cyan-300/80">{icon}</span>
+            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-primary">
+              <span className="text-accent">{icon}</span>
               {title}
             </h3>
-            <p className="truncate font-mono text-[10px] text-zinc-500">{subtitle}</p>
+            <p className="truncate font-mono text-[10px] text-muted">{subtitle}</p>
           </div>
         </div>
         <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
       </div>
       <div className="mt-3">
-        <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-500">
+        <div className="flex items-center justify-between gap-2 text-[10px] text-muted">
           <span className="inline-flex items-center gap-1.5 font-mono tracking-[0.1em] uppercase">
             <Clock className="h-3 w-3" aria-hidden="true" />
             latency
           </span>
-          <span className="mono-num text-zinc-300">{formatMs(latency)}</span>
+          <span className="mono-num text-secondary">{formatMs(latency)}</span>
         </div>
         <div className="latency-track mt-1.5" aria-hidden="true">
           <div className="latency-fill" style={{ width: `${width}%` }} />
@@ -106,31 +106,31 @@ function RiskMeter({ score, decision }: { score: unknown; decision: string }) {
   const isAllow = decision === "ALLOW";
   const isWarn = decision === "WARN";
   const gradient = isAllow
-    ? "from-emerald-500/80 to-emerald-300"
+    ? "from-success/60 to-success/40"
     : isWarn
-      ? "from-amber-500/80 to-amber-300"
-      : "from-rose-500/80 to-rose-300";
-  const valueClass = isAllow ? "text-emerald-300" : isWarn ? "text-amber-300" : "text-rose-300";
+      ? "from-warning/60 to-warning/40"
+      : "from-danger/60 to-danger/40";
+  const valueClass = isAllow ? "text-success" : isWarn ? "text-warning" : "text-danger";
   const ringClass = isAllow
-    ? "border-emerald-400/20 bg-emerald-500/[0.04]"
+    ? "border-success/20 bg-success/10"
     : isWarn
-      ? "border-amber-400/20 bg-amber-500/[0.04]"
-      : "border-rose-400/20 bg-rose-500/[0.04]";
+      ? "border-warning/20 bg-warning/10"
+      : "border-danger/20 bg-danger/10";
 
   return (
     <div className={cx("mt-3 rounded-lg border p-3", ringClass)}>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="flex items-center gap-1.5 font-mono text-[10px] font-medium tracking-[0.12em] text-zinc-500 uppercase">
+        <span className="flex items-center gap-1.5 font-mono text-[10px] font-medium tracking-[0.12em] text-muted uppercase">
           <Gauge className="h-3 w-3" aria-hidden="true" />
           Firewall risk
         </span>
         <span className={cx("mono-num text-2xl leading-none font-semibold", valueClass)}>
           {value}
-          <span className="ml-0.5 text-[10px] font-normal text-zinc-500">/100</span>
+          <span className="ml-0.5 text-[10px] font-normal text-muted">/100</span>
         </span>
       </div>
       <div
-        className="relative mt-3 h-2.5 overflow-hidden rounded-full bg-black/40 ring-1 ring-white/[0.06] ring-inset"
+        className="relative mt-3 h-2.5 overflow-hidden rounded-full bg-elevated "
         role="meter"
         aria-label="Firewall risk score"
         aria-valuemin={0}
@@ -143,7 +143,7 @@ function RiskMeter({ score, decision }: { score: unknown; decision: string }) {
           style={{ width: `${value === 0 ? 0 : Math.max(4, value)}%` }}
         />
       </div>
-      <div className="mono-num mt-1.5 flex justify-between text-[9px] text-zinc-600">
+      <div className="mono-num mt-1.5 flex justify-between text-[9px] text-muted">
         <span>0</span>
         <span>25</span>
         <span>50</span>
@@ -161,15 +161,15 @@ function FirewallBody({ output }: { output: FirewallOutput }) {
   const checks = output.checks ?? {};
   const flagTone =
     decision === "BLOCK"
-      ? "border-rose-400/25 bg-rose-500/10 text-rose-200"
-      : "border-amber-400/25 bg-amber-500/10 text-amber-200";
+      ? "border-danger/25 bg-danger/10 text-danger"
+      : "border-warning/25 bg-warning/10 text-warning";
 
   return (
     <>
       <RiskMeter score={output.risk_score} decision={decision} />
       {flags.length > 0 ? (
         <div className="mt-3">
-          <p className="font-mono text-[10px] font-medium tracking-[0.12em] text-zinc-500 uppercase">
+          <p className="font-mono text-[10px] font-medium tracking-[0.12em] text-muted uppercase">
             Rules triggered
           </p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -190,12 +190,12 @@ function FirewallBody({ output }: { output: FirewallOutput }) {
       {reasons.length > 0 ? (
         <ul className="mt-3 space-y-1.5">
           {reasons.map((reason, index) => (
-            <li key={index} className="flex gap-2 text-[11px] leading-relaxed text-zinc-300">
+            <li key={index} className="flex gap-2 text-[11px] leading-relaxed text-secondary">
               <span
                 aria-hidden="true"
                 className={cx(
                   "mt-1.5 h-1 w-1 shrink-0 rounded-full",
-                  decision === "BLOCK" ? "bg-rose-400" : "bg-amber-400",
+                  decision === "BLOCK" ? "bg-danger" : "bg-warning",
                 )}
               />
               <span className="min-w-0 break-words">{reason}</span>
@@ -203,18 +203,18 @@ function FirewallBody({ output }: { output: FirewallOutput }) {
           ))}
         </ul>
       ) : (
-        <p className="mt-3 flex items-center gap-1.5 text-[11px] text-emerald-300/85">
+        <p className="mt-3 flex items-center gap-1.5 text-[11px] text-success">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
           No firewall rules triggered — clean intent.
         </p>
       )}
       {output.suggested_fix ? (
-        <div className="mt-3 rounded-lg border border-amber-400/20 bg-amber-500/[0.06] p-2.5">
-          <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.1em] text-amber-200 uppercase">
+        <div className="mt-3 rounded-lg border border-warning/20 bg-warning/10 p-2.5">
+          <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.1em] text-warning uppercase">
             <Wrench className="h-3 w-3" aria-hidden="true" />
             Suggested fix
           </p>
-          <p className="mt-1 text-[11px] leading-relaxed break-words text-amber-100/85">
+          <p className="mt-1 text-[11px] leading-relaxed break-words text-warning">
             {output.suggested_fix}
           </p>
         </div>
@@ -238,26 +238,26 @@ function TokenBox({
   return (
     <div
       className={cx(
-        "min-w-0 flex-1 rounded-lg border bg-black/25 px-2.5 py-2",
-        tone === "from" ? "border-cyan-400/15" : "border-violet-400/15",
+        "min-w-0 flex-1 rounded-lg border bg-canvas px-2.5 py-2",
+        tone === "from" ? "border-accent/15" : "border-info/15",
       )}
     >
-      <div className="font-mono text-[9px] tracking-[0.12em] text-zinc-600 uppercase">{label}</div>
-      <div className="mono-num mt-0.5 truncate text-sm font-semibold text-zinc-100">{token}</div>
+      <div className="font-mono text-[9px] tracking-[0.12em] text-muted uppercase">{label}</div>
+      <div className="mono-num mt-0.5 truncate text-sm font-semibold text-primary">{token}</div>
       <div className="mt-1">
         {short ? (
           <span
             className={cx(
               "rounded border px-1.5 py-0.5 font-mono text-[9px]",
               tone === "from"
-                ? "border-cyan-400/20 bg-cyan-500/[0.08] text-cyan-200/90"
-                : "border-violet-400/20 bg-violet-500/[0.08] text-violet-200/90",
+                ? "border-accent/20 bg-accent/10 text-accent"
+                : "border-info/20 bg-info/10 text-info",
             )}
           >
             {short}
           </span>
         ) : (
-          <span className="font-mono text-[9px] text-zinc-600">chain —</span>
+          <span className="font-mono text-[9px] text-muted">chain —</span>
         )}
       </div>
     </div>
@@ -268,54 +268,54 @@ function IntentSummary({ intent }: { intent: IntentFields }) {
   const route = routeFromIntent(intent);
   return (
     <div className="mt-3 space-y-2.5">
-      <div className="rounded-lg border border-white/[0.07] bg-white/[0.015] p-2.5">
+      <div className="rounded-lg border border-subtle bg-elevated p-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[9px] tracking-[0.12em] text-zinc-500 uppercase">
+          <span className="font-mono text-[9px] tracking-[0.12em] text-muted uppercase">
             Intent route
           </span>
-          <span className="mono-num text-[10px] text-zinc-400">{intent.amount}</span>
+          <span className="mono-num text-[10px] text-secondary">{intent.amount}</span>
         </div>
         <div className="mt-2 flex items-center gap-1.5">
           <TokenBox label="From" token={intent.from_token} chain={intent.from_chain} tone="from" />
-          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-zinc-600" aria-hidden="true" />
+          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
           <TokenBox label="To" token={intent.to_token} chain={intent.to_chain} tone="to" />
         </div>
-        <p className="mono-num mt-2 truncate font-mono text-[10px] text-zinc-500" title={route}>
+        <p className="mono-num mt-2 truncate font-mono text-[10px] text-muted" title={route}>
           {route || `${intent.from_token} → ${intent.to_token}`}
         </p>
       </div>
       <dl className="grid grid-cols-3 gap-1.5 text-[10px]">
-        <div className="rounded-md border border-white/[0.06] bg-white/[0.015] p-2">
-          <dt className="font-mono text-[9px] tracking-[0.08em] text-zinc-600 uppercase">
+        <div className="rounded-md border border-subtle bg-elevated p-2">
+          <dt className="font-mono text-[9px] tracking-[0.08em] text-muted uppercase">
             Privacy
           </dt>
-          <dd className="mt-0.5 truncate font-mono text-[10px] text-zinc-200">
+          <dd className="mt-0.5 truncate font-mono text-[10px] text-primary">
             {intent.privacy_level}
           </dd>
         </div>
-        <div className="rounded-md border border-white/[0.06] bg-white/[0.015] p-2">
-          <dt className="font-mono text-[9px] tracking-[0.08em] text-zinc-600 uppercase">
+        <div className="rounded-md border border-subtle bg-elevated p-2">
+          <dt className="font-mono text-[9px] tracking-[0.08em] text-muted uppercase">
             Slippage
           </dt>
-          <dd className="mono-num mt-0.5 font-mono text-[10px] text-zinc-200">
+          <dd className="mono-num mt-0.5 font-mono text-[10px] text-primary">
             {intent.max_slippage_bps} bps
           </dd>
         </div>
-        <div className="rounded-md border border-white/[0.06] bg-white/[0.015] p-2">
-          <dt className="font-mono text-[9px] tracking-[0.08em] text-zinc-600 uppercase">
+        <div className="rounded-md border border-subtle bg-elevated p-2">
+          <dt className="font-mono text-[9px] tracking-[0.08em] text-muted uppercase">
             Deadline
           </dt>
-          <dd className="mono-num mt-0.5 font-mono text-[10px] text-zinc-200">
+          <dd className="mono-num mt-0.5 font-mono text-[10px] text-primary">
             {intent.deadline_sec}s
           </dd>
         </div>
       </dl>
       {intent.notes ? (
-        <div className="rounded-lg border border-amber-400/15 bg-amber-500/[0.04] p-2.5">
-          <p className="font-mono text-[9px] tracking-[0.1em] text-amber-200/70 uppercase">
+        <div className="rounded-lg border border-warning/15 bg-warning/10 p-2.5">
+          <p className="font-mono text-[9px] tracking-[0.1em] text-warning uppercase">
             Notes · quarantined as data
           </p>
-          <p className="mt-1 font-mono text-[10px] leading-relaxed break-words text-zinc-300">
+          <p className="mt-1 font-mono text-[10px] leading-relaxed break-words text-secondary">
             {intent.notes}
           </p>
         </div>
@@ -343,14 +343,14 @@ function ResolutionNote({ user }: { user: UserOutput }) {
     <div className="console-panel mt-4 flex flex-col gap-2 rounded-xl px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-2.5">
         {cancelled ? (
-          <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" aria-hidden="true" />
+          <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
         ) : (
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
         )}
         <div>
-          <p className="text-xs font-semibold text-zinc-100">{label}</p>
-          <p className="mt-0.5 text-[11px] text-zinc-400">{detail}</p>
-          {user.note ? <p className="mt-0.5 text-[11px] text-zinc-500">{user.note}</p> : null}
+          <p className="text-xs font-semibold text-primary">{label}</p>
+          <p className="mt-0.5 text-[11px] text-secondary">{detail}</p>
+          {user.note ? <p className="mt-0.5 text-[11px] text-muted">{user.note}</p> : null}
         </div>
       </div>
       <StatusBadge tone={tone}>
@@ -460,20 +460,20 @@ export function PipelineTimeline({ result }: { result: RunPayload | null }) {
     <section aria-labelledby="pipeline-heading">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p className="font-mono text-[9px] tracking-[0.16em] text-cyan-400/70 uppercase">
+          <p className="font-mono text-[9px] tracking-[0.16em] text-accent uppercase">
             Agent pipeline · 3 isolated stages
           </p>
           <h2
             id="pipeline-heading"
-            className="mt-0.5 flex items-center gap-2 text-sm font-semibold tracking-tight text-zinc-100"
+            className="mt-0.5 flex items-center gap-2 text-sm font-semibold tracking-tight text-primary"
           >
-            <Activity className="h-4 w-4 text-cyan-300" aria-hidden="true" />
-            Planner <span className="text-zinc-600">→</span> Firewall{" "}
-            <span className="text-zinc-600">→</span> Validator
+            <Activity className="h-4 w-4 text-accent" aria-hidden="true" />
+            Planner <span className="text-muted">→</span> Firewall{" "}
+            <span className="text-muted">→</span> Validator
           </h2>
         </div>
         {result && finalMeta ? (
-          <div className="flex items-center gap-2 font-mono text-[10px] text-zinc-500">
+          <div className="flex items-center gap-2 font-mono text-[10px] text-muted">
             <span className="tracking-[0.12em] uppercase">final_status</span>
             <StatusBadge tone={finalMeta.tone}>{finalMeta.label}</StatusBadge>
           </div>
@@ -483,14 +483,14 @@ export function PipelineTimeline({ result }: { result: RunPayload | null }) {
       <div className="relative">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-[42px] right-[4%] left-[4%] hidden h-px bg-gradient-to-r from-cyan-400/25 via-emerald-400/20 to-violet-400/30 lg:block"
+          className="pointer-events-none absolute top-[42px] right-[4%] left-[4%] hidden h-px bg-gradient-to-r from-accent/60 via-success/60 to-info/40 lg:block"
         />
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {/* Stage 1 — Planner */}
           <article className="console-panel console-panel-hover relative z-10 rounded-xl p-4">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent"
+              className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-accent/60 to-transparent"
             />
             <Connector />
             <StageHeader
@@ -503,7 +503,7 @@ export function PipelineTimeline({ result }: { result: RunPayload | null }) {
               maxLatency={maxLatency}
             />
             {!result ? (
-              <p className="mt-4 text-[11px] leading-relaxed text-zinc-500">
+              <p className="mt-4 text-[11px] leading-relaxed text-muted">
                 Waiting for a request. The Planner turns natural language or raw JSON into a strict,
                 validated Intent with canonical chain ids (<span className="font-mono">bsc</span>,{" "}
                 <span className="font-mono">base</span>, <span className="font-mono">near</span>, …).
@@ -512,10 +512,10 @@ export function PipelineTimeline({ result }: { result: RunPayload | null }) {
               <div className="animate-fade-up">
                 {planner.output?.intent ? <IntentSummary intent={planner.output.intent} /> : null}
                 {planner.output?.status !== "ok" ? (
-                  <div className="mt-3 rounded-lg border border-amber-400/20 bg-amber-500/[0.06] p-2.5 text-[11px] leading-relaxed text-amber-100/85">
-                    <p className="font-semibold text-amber-200">Additional input required</p>
+                  <div className="mt-3 rounded-lg border border-warning/20 bg-warning/10 p-2.5 text-[11px] leading-relaxed text-warning">
+                    <p className="font-semibold text-warning">Additional input required</p>
                     {planner.output?.missing?.length ? (
-                      <p className="mt-1 font-mono text-[10px] text-amber-200/80">
+                      <p className="mt-1 font-mono text-[10px] text-warning">
                         missing: {planner.output.missing.join(", ")}
                       </p>
                     ) : null}
@@ -529,12 +529,12 @@ export function PipelineTimeline({ result }: { result: RunPayload | null }) {
                   </div>
                 ) : null}
                 {planner.output?.warnings?.length ? (
-                  <div className="mt-3 rounded-lg border border-amber-400/20 bg-amber-500/[0.06] p-2.5">
-                    <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.1em] text-amber-200 uppercase">
+                  <div className="mt-3 rounded-lg border border-warning/20 bg-warning/10 p-2.5">
+                    <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.1em] text-warning uppercase">
                       <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                       Planner warnings
                     </p>
-                    <ul className="mt-1 space-y-1 text-[11px] leading-relaxed text-amber-100/80">
+                    <ul className="mt-1 space-y-1 text-[11px] leading-relaxed text-warning">
                       {planner.output.warnings.map((warning, index) => (
                         <li key={index}>{warning}</li>
                       ))}
@@ -544,7 +544,7 @@ export function PipelineTimeline({ result }: { result: RunPayload | null }) {
                 <JsonDrawer value={planner.output} label="Inspect planner JSON" />
               </div>
             ) : (
-              <p className="mt-4 text-[11px] text-zinc-500">
+              <p className="mt-4 text-[11px] text-muted">
                 Planner step was not returned by the backend.
               </p>
             )}
@@ -557,12 +557,12 @@ export function PipelineTimeline({ result }: { result: RunPayload | null }) {
               className={cx(
                 "pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent to-transparent",
                 firewallDecision === "ALLOW"
-                  ? "via-emerald-400/60"
+                  ? "via-success/60"
                   : firewallDecision === "WARN"
-                    ? "via-amber-400/60"
+                    ? "via-warning/60"
                     : firewallDecision === "BLOCK"
-                      ? "via-rose-400/60"
-                      : "via-zinc-500/40",
+                      ? "via-danger/60"
+                      : "via-muted/60",
               )}
             />
             {result ? <Connector /> : null}
@@ -576,7 +576,7 @@ export function PipelineTimeline({ result }: { result: RunPayload | null }) {
               maxLatency={maxLatency}
             />
             {!result ? (
-              <p className="mt-4 text-[11px] leading-relaxed text-zinc-500">
+              <p className="mt-4 text-[11px] leading-relaxed text-muted">
                 Waiting for a parsed intent. The Firewall scores privacy leakage, injections,
                 slippage, limits and unsupported chains before any quote is fetched.
               </p>
@@ -586,7 +586,7 @@ export function PipelineTimeline({ result }: { result: RunPayload | null }) {
                 <JsonDrawer value={firewall.output} label="Inspect firewall JSON" />
               </div>
             ) : (
-              <p className="mt-4 text-[11px] text-zinc-500">
+              <p className="mt-4 text-[11px] text-muted">
                 Firewall did not run because the Planner did not produce a valid intent.
               </p>
             )}
@@ -596,7 +596,7 @@ export function PipelineTimeline({ result }: { result: RunPayload | null }) {
           <article className="console-panel console-panel-hover relative z-10 rounded-xl p-4">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-violet-400/60 to-transparent"
+              className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-info/60 to-transparent"
             />
             <StageHeader
               number="03"
@@ -608,81 +608,81 @@ export function PipelineTimeline({ result }: { result: RunPayload | null }) {
               maxLatency={maxLatency}
             />
             {!result ? (
-              <p className="mt-4 text-[11px] leading-relaxed text-zinc-500">
+              <p className="mt-4 text-[11px] leading-relaxed text-muted">
                 Waiting for Firewall ALLOW (or human approval of a WARN). The Validator rejects bad
-                quotes and produces a <span className="font-mono text-violet-300">DRY_RUN_ONLY</span>{" "}
+                quotes and produces a <span className="font-mono text-info">DRY_RUN_ONLY</span>{" "}
                 receipt only.
               </p>
             ) : validator ? (
               <div className="animate-fade-up">
                 {validator.output?.decision === "selected" && selected ? (
-                  <div className="mt-3 rounded-lg border border-emerald-400/20 bg-emerald-500/[0.05] p-3">
+                  <div className="mt-3 rounded-lg border border-success/20 bg-success/10 p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] tracking-[0.12em] text-emerald-300/80 uppercase">
+                      <span className="font-mono text-[10px] tracking-[0.12em] text-success uppercase">
                         Selected quote
                       </span>
                       <div className="flex items-center gap-1.5">
                         <QuoteVerificationBadge verification={selected.verification} />
-                        <span className="mono-num font-mono text-[11px] text-emerald-200">
+                        <span className="mono-num font-mono text-[11px] text-success">
                           {selected.quote_id}
                         </span>
                       </div>
                     </div>
-                    <p className="mt-1.5 font-mono text-xs text-zinc-100">{selected.solver}</p>
-                    <p className="mono-num mt-1 truncate font-mono text-[10px] text-zinc-500" title={routeText}>
+                    <p className="mt-1.5 font-mono text-xs text-primary">{selected.solver}</p>
+                    <p className="mono-num mt-1 truncate font-mono text-[10px] text-muted" title={routeText}>
                       {routeText}
                     </p>
                     <div className="mt-2 grid grid-cols-3 gap-2">
                       <div>
-                        <span className="block font-mono text-[9px] tracking-wider text-zinc-500 uppercase">
+                        <span className="block font-mono text-[9px] tracking-wider text-muted uppercase">
                           Output
                         </span>
-                        <span className="mono-num block truncate font-mono text-[11px] text-zinc-100">
+                        <span className="mono-num block truncate font-mono text-[11px] text-primary">
                           {selected.output_amount}
                         </span>
                       </div>
                       <div>
-                        <span className="block font-mono text-[9px] tracking-wider text-zinc-500 uppercase">
+                        <span className="block font-mono text-[9px] tracking-wider text-muted uppercase">
                           Privacy
                         </span>
-                        <span className="mono-num block font-mono text-[11px] text-zinc-100">
+                        <span className="mono-num block font-mono text-[11px] text-primary">
                           {selected.privacy_rating}/5
                         </span>
                       </div>
                       <div>
-                        <span className="block font-mono text-[9px] tracking-wider text-zinc-500 uppercase">
+                        <span className="block font-mono text-[9px] tracking-wider text-muted uppercase">
                           Fee
                         </span>
-                        <span className="mono-num block font-mono text-[11px] text-zinc-100">
+                        <span className="mono-num block font-mono text-[11px] text-primary">
                           {selected.fee_bps} bps
                         </span>
                       </div>
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-3 rounded-lg border border-rose-400/20 bg-rose-500/[0.06] p-3">
-                    <p className="flex items-center gap-1.5 text-xs font-semibold text-rose-200">
+                  <div className="mt-3 rounded-lg border border-danger/20 bg-danger/10 p-3">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-danger">
                       <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                       No quote passed validation
                     </p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-rose-200/70">
+                    <p className="mt-1 text-[11px] leading-relaxed text-danger">
                       Nothing was submitted — every returned quote was rejected.
                     </p>
                   </div>
                 )}
-                <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-zinc-500">
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-muted">
                   <span>{validator.output?.quotes?.length ?? 0} quotes evaluated</span>
-                  <span className="text-zinc-700">·</span>
+                  <span className="text-muted">·</span>
                   <span>{validator.output?.rejected?.length ?? 0} rejected</span>
-                  <span className="text-zinc-700">·</span>
-                  <span className="text-violet-300/80">DRY_RUN_ONLY</span>
+                  <span className="text-muted">·</span>
+                  <span className="text-info">DRY_RUN_ONLY</span>
                 </div>
                 <JsonDrawer value={validator.output} label="Inspect validator JSON" />
               </div>
             ) : (
-              <div className="mt-3 flex items-start gap-2 rounded-lg border border-white/[0.07] bg-white/[0.02] p-3">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
-                <p className="text-[11px] leading-relaxed text-zinc-400">{validatorMessage}</p>
+              <div className="mt-3 flex items-start gap-2 rounded-lg border border-subtle bg-elevated p-3">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+                <p className="text-[11px] leading-relaxed text-secondary">{validatorMessage}</p>
               </div>
             )}
           </article>
