@@ -744,7 +744,7 @@
         throw new GuardError(
           "Malformed response",
           "The backend returned an unexpected payload shape.",
-          "Confirm the URL points to Confidential Intents Guard (python3 web.py).",
+          "Confirm the URL points to the Trivium backend (python3 web.py).",
           true,
         );
       }

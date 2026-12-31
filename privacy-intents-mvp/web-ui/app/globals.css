@@ -3,6 +3,36 @@
 @theme inline {
   --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  /* Materialise the semantic design tokens as Tailwind color utilities so
+     bg-surface, bg-cyan/10, border-cyan/40, via-cyan/40, hover:bg-elevated, etc.
+     resolve against the light/dark token sets instead of being dropped. */
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-accent: var(--bg-accent);
+  --color-accent-hover: var(--bg-accent-hover);
+  --color-on-accent: var(--text-on-accent);
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-default: var(--border-default);
+  --color-subtle: var(--border-subtle);
+  --color-strong: var(--border-strong);
+  --color-border-default: var(--border-default);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  --color-cyan: var(--brand-cyan);
+  --color-violet: var(--brand-violet);
+  --color-emerald: var(--brand-emerald);
+  --color-amber: var(--brand-amber);
+  --color-rose: var(--brand-rose);
+  --color-success: var(--status-success);
+  --color-warning: var(--status-warning);
+  --color-danger: var(--status-danger);
+  --color-info: var(--status-info);
+  --color-surface-0: var(--bg-canvas);
+  --color-surface-2: var(--bg-elevated);
 }
 
 /* ============================================================================

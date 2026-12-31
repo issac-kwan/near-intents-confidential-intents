@@ -115,7 +115,7 @@ const INSTALL_STEPS = [
     title: "Download & unzip",
     body: "Grab the Manifest V3 archive and unpack it into a folder that has manifest.json at its root.",
     icon: Download,
-    code: "unzip confidential-intents-guard-ext.zip -d guard-ext",
+    code: "unzip trivium-ext.zip -d trivium-ext",
   },
   {
     number: "02",
@@ -236,7 +236,7 @@ export default function HomePage() {
           <Link
             href="/"
             className="focus-ring group flex min-w-0 items-center gap-2.5 rounded-lg"
-            aria-label="Confidential Intents Guard home"
+            aria-label="Trivium home"
           >
             <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-default bg-surface shadow-md">
               <ShieldCheck className="h-[18px] w-[18px] text-cyan" aria-hidden="true" />
@@ -247,10 +247,10 @@ export default function HomePage() {
             </span>
             <span className="min-w-0">
               <span className="block truncate text-[14px] font-semibold tracking-tight text-primary">
-                Confidential Intents Guard
+                Trivium
               </span>
               <span className="block font-mono text-[9px] tracking-[0.1em] text-muted uppercase">
-                AI Wallet Sidecar · BNB × NEAR Intents
+                Privacy Firewall for AI Wallets · BNB × NEAR Intents
               </span>
             </span>
           </Link>
@@ -292,7 +292,7 @@ export default function HomePage() {
               <ScrollReveal delay={0}>
                 <span className="badge badge-info">
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  AI Wallet Privacy Firewall
+                  Trivium · AI Wallet Privacy Firewall
                 </span>
               </ScrollReveal>
 
@@ -304,7 +304,7 @@ export default function HomePage() {
 
               <ScrollReveal delay={200}>
                 <p className="mt-5 max-w-[600px] text-[17px] leading-relaxed text-secondary">
-                  Every natural-language swap prompt passes through a deterministic
+                  Every natural-language swap prompt passes through Trivium&apos;s deterministic
                   <strong className="text-primary">Planner → Firewall → Validator</strong>
                   pipeline. Prompt injection, PII, and fingerprintable amounts are caught
                   before any wallet or agent sees them. Returns{" "}
@@ -325,7 +325,7 @@ export default function HomePage() {
                     <ArrowRight className="h-4.5 w-4.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                   </Link>
                   <a
-                    href="/downloads/confidential-intents-guard-ext.zip"
+                    href="/downloads/trivium-ext.zip"
                     download
                     className="focus-ring inline-flex items-center justify-center gap-2 rounded-xl border border-default bg-elevated px-6 py-3.5 text-base font-medium text-primary transition-colors hover:border-cyan/50 hover:bg-cyan/10 hover:text-cyan"
                   >
@@ -484,7 +484,7 @@ export default function HomePage() {
               <ScrollReveal delay={0}>
                 <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
                   <div className="max-w-[660px]"><p className="font-mono text-[10px] tracking-[0.16em] text-amber uppercase">Chrome Extension · Manifest V3</p><ScrollScaleHeader className="mt-2 text-[30px] font-semibold tracking-[-0.02em] text-primary sm:text-[36px]">Install the Sidecar in Three Steps</ScrollScaleHeader><p className="mt-3 text-base leading-relaxed text-secondary">The popup wraps your local <code className="font-mono text-[12px] text-cyan">/api/run</code> backend with quick BSC test prompts, the three policy profiles and a one-click Copy Safe Prompt action.</p></div>
-                  <a href="/downloads/confidential-intents-guard-ext.zip" download className="focus-ring inline-flex w-fit items-center gap-2 rounded-xl border border-cyan/40 bg-cyan/10 px-4 py-2.5 text-[13px] font-medium text-cyan transition-colors hover:border-cyan/70 hover:bg-cyan/20"><Download className="h-4.5 w-4.5" aria-hidden="true" /> confidential-intents-guard-ext.zip</a>
+                  <a href="/downloads/trivium-ext.zip" download className="focus-ring inline-flex w-fit items-center gap-2 rounded-xl border border-cyan/40 bg-cyan/10 px-4 py-2.5 text-[13px] font-medium text-cyan transition-colors hover:border-cyan/70 hover:bg-cyan/20"><Download className="h-4.5 w-4.5" aria-hidden="true" /> trivium-ext.zip</a>
                 </div>
               </ScrollReveal>
 
@@ -510,7 +510,7 @@ export default function HomePage() {
       </main>
 
       {/* ── Footer ──────────────────────────────────────────────────────── */}
-      <footer className="border-t border-default py-8"><div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 px-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8"><div className="flex items-center gap-2.5"><span className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan/30 bg-cyan/10 text-cyan"><ShieldCheck className="h-4 w-4" aria-hidden="true" /></span><div><p className="text-[12px] font-medium text-primary">Confidential Intents Guard</p><p className="font-mono text-[9px] tracking-wide text-muted">BNB Privacy Hackathon · NEAR Intents Confidential Intents</p></div></div><div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted"><Link href="/console" className="focus-ring inline-flex items-center gap-1.5 rounded transition-colors hover:text-cyan"><ArrowLeft className="h-3 w-3" aria-hidden="true" /> Guard Console</Link><a href="/downloads/confidential-intents-guard-ext.zip" download className="focus-ring inline-flex items-center gap-1.5 rounded transition-colors hover:text-cyan"><Download className="h-3 w-3" aria-hidden="true" /> Chrome Extension</a><span className="font-mono text-[9.5px]">No analytics · no wallet signing · DRY_RUN_ONLY</span></div></div></footer>
+      <footer className="border-t border-default py-8"><div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 px-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8"><div className="flex items-center gap-2.5"><span className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan/30 bg-cyan/10 text-cyan"><ShieldCheck className="h-4 w-4" aria-hidden="true" /></span><div><p className="text-[12px] font-medium text-primary">Trivium</p><p className="font-mono text-[9px] tracking-wide text-muted">Privacy Firewall for AI Wallets · BNB × NEAR Intents</p></div></div><div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted"><Link href="/console" className="focus-ring inline-flex items-center gap-1.5 rounded transition-colors hover:text-cyan"><ArrowLeft className="h-3 w-3" aria-hidden="true" /> Trivium Console</Link><a href="/downloads/trivium-ext.zip" download className="focus-ring inline-flex items-center gap-1.5 rounded transition-colors hover:text-cyan"><Download className="h-3 w-3" aria-hidden="true" /> Chrome Extension</a><span className="font-mono text-[9.5px]">No analytics · no wallet signing · DRY_RUN_ONLY</span></div></div></footer>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# Production live read-only image for Confidential Intents Guard.
+# Production live read-only image for Trivium (privacy firewall for AI wallets).
 # Two build targets are used by docker-compose.yml:
 #   - backend  : stdlib-only Python web.py --agent-api (dry quotes only)
 #   - frontend : Next.js production server (server-side proxy to backend)

@@ -12,9 +12,9 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-function getInitialTheme(): Theme {
-  if (typeof window === "undefined") return "system";
-  return (localStorage.getItem("theme") as Theme | null) ?? "system";
+function getInitialTheme(fallback: Theme = "system"): Theme {
+  if (typeof window === "undefined") return fallback;
+  return (localStorage.getItem("theme") as Theme | null) ?? fallback;
 }
 
 function getResolvedTheme(theme: Theme): "light" | "dark" {
@@ -26,11 +26,8 @@ function getResolvedTheme(theme: Theme): "light" | "dark" {
 }
 
 export function ThemeProvider({ children, defaultTheme = "system" }: { children: ReactNode; defaultTheme?: Theme }) {
-  const [theme, setThemeState] = useState<Theme>(() => getInitialTheme());
+  const [theme, setThemeState] = useState<Theme>(() => getInitialTheme(defaultTheme));
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() => getResolvedTheme(theme));
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- reserved for future SSR hydration
-  const _defaultTheme = defaultTheme;
 
   const setTheme = useCallback((newTheme: Theme) => {
     setThemeState(newTheme);
@@ -39,26 +36,22 @@ export function ThemeProvider({ children, defaultTheme = "system" }: { children:
     }
   }, []);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- intended: sync DOM + state on theme change
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- required: keep resolvedTheme in sync for consumers
   useEffect(() => {
     const root = document.documentElement;
     const resolved = getResolvedTheme(theme);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- required: keep resolvedTheme in sync for consumers
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- keep resolvedTheme in sync with the DOM attribute
     setResolvedTheme(resolved);
     root.setAttribute("data-theme", resolved);
     root.classList.remove("light", "dark");
     root.classList.add(resolved);
   }, [theme]);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- required: keep resolvedTheme in sync for consumers
   useEffect(() => {
     if (theme !== "system") return;
 
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
     const handleChange = (e: MediaQueryListEvent) => {
       const resolved = e.matches ? "dark" : "light";
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- required: keep resolvedTheme in sync for consumers
       setResolvedTheme(resolved);
       const root = document.documentElement;
       root.setAttribute("data-theme", resolved);

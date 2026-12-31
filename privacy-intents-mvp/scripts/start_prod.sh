@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Production launcher for the live read-only Confidential Intents Guard.
+# Production launcher for the live read-only Trivium backend + console.
 #
 # Starts:
 #   1. python3 web.py --agent-api   (read-only Agent API dry quotes, DRY_RUN_ONLY)
@@ -135,7 +135,7 @@ fi
 ) &
 FRONTEND_PID=$!
 
-echo "Confidential Intents Guard (LIVE READ-ONLY, DRY_RUN_ONLY execution)"
+echo "Trivium (LIVE READ-ONLY, DRY_RUN_ONLY execution)"
 echo "  Backend : http://${HOST}:${BACKEND_PORT}"
 echo "  Console : http://${WEB_HOST}:${WEB_UI_PORT}"
 echo "  Auth    : enabled (token forwarded server-side to Next.js)"

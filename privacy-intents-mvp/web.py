@@ -517,7 +517,7 @@ PAGE_HTML = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Confidential Intents — 3-Agent Privacy MVP</title>
+<title>Trivium — 3-Agent Privacy MVP</title>
 <style>
   :root { color-scheme: dark; --bg:#0b1020; --panel:#121a31; --line:#243154;
           --text:#e7ecf7; --muted:#9aa8c7; --accent:#67e8f9; --warn:#fbbf24;
@@ -568,7 +568,7 @@ PAGE_HTML = """<!doctype html>
 </head>
 <body>
 <header>
-  <h1>Confidential Intents — 3-Agent Privacy MVP</h1>
+  <h1>Trivium — 3-Agent Privacy MVP</h1>
   <div class="sub">Planner → Firewall → Validator · BNB Chain / BSC supported · zero-key deterministic mock by default · redacted trace &amp; audit</div>
   <div id="mode-banner" role="status">Loading mode…</div>
 </header>

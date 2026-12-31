@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Confidential Intents Guard — AI Wallet Sidecar",
-  "short_name": "Intents Guard",
-  "version": "1.0.0",
-  "description": "Privacy firewall for AI wallets. Reviews swap prompts before signing; returns ALLOW/WARN/BLOCK. DRY_RUN_ONLY — never signs or sends.",
+  "name": "Trivium — AI Wallet Sidecar",
+  "short_name": "Trivium",
+  "version": "1.1.0",
+  "description": "Trivium is the privacy firewall for AI wallets. Reviews swap prompts before signing; returns ALLOW/WARN/BLOCK. DRY_RUN_ONLY — never signs or sends.",
   "action": {
-    "default_title": "Confidential Intents Guard",
+    "default_title": "Trivium — Privacy Firewall for AI Wallets",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",

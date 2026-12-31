@@ -1,10 +1,10 @@
-# Confidential Agent — BNB Privacy Hackathon (NEAR Intents: Confidential Intents)
+# Trivium — Confidential Agent · BNB Privacy Hackathon (NEAR Intents: Confidential Intents)
 
 An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackathon — NEAR Intents: Confidential Intents** track, built on the **NEAR Intents Agent API** with a confidential account (`confidential: true`).
 
 > **Two deliverables in this repo — which should I run?**
 >
-> - **Python MVP (primary evaluated demo / hackathon showcase):** [`privacy-intents-mvp/`](privacy-intents-mvp/README.md) — self-contained, stdlib-only 3-agent pipeline with a minimal stdlib web UI, a dark sidecar landing page at `/`, a flagship Guard Console at `/console` in [`privacy-intents-mvp/web-ui/`](privacy-intents-mvp/web-ui/README.md), and a downloadable Manifest V3 Chrome extension (`privacy-intents-mvp/extension/` → `confidential-intents-guard-ext.zip`), first-class **BNB Chain / BSC** support, 101-case adversarial eval suite, per-category Firewall metrics, baseline gate, outbound privacy boundary, optional **read-only** real Agent API dry quotes, and a threat model. Runs with zero keys, zero network, and is **dry-run only** (no live execution or wallet signing). Start with `cd privacy-intents-mvp && python3 web.py` or `python3 run_demo.py`.
+> - **Python MVP (primary evaluated demo / hackathon showcase):** [`privacy-intents-mvp/`](privacy-intents-mvp/README.md) — self-contained, stdlib-only 3-agent pipeline with a minimal stdlib web UI, a dark sidecar landing page at `/`, a flagship Trivium Console at `/console` in [`privacy-intents-mvp/web-ui/`](privacy-intents-mvp/web-ui/README.md), and a downloadable Manifest V3 Chrome extension (`privacy-intents-mvp/extension/` → `trivium-ext.zip`), first-class **BNB Chain / BSC** support, 101-case adversarial eval suite, per-category Firewall metrics, baseline gate, outbound privacy boundary, optional **read-only** real Agent API dry quotes, and a threat model. Runs with zero keys, zero network, and is **dry-run only** (no live execution or wallet signing). Start with `cd privacy-intents-mvp && python3 web.py` or `python3 run_demo.py`.
 > - **TypeScript Day 1–3 prototype (below):** the original live-onboarding/guard/dashboard code that uses the official SDK + owner signing. Its offline tests, evals and dashboard pass; live owner-account activation + `d1:create-agent`, the 1 USDC(Base) deposit and funded dry quotes completed on 2026-12-28, while the live swap has not been executed. It is kept as the production-path prototype, not required to run the Python MVP.
 >
 > Both parts clearly label mock/simulated components; never commit `.env`, keys or grant tokens.
@@ -22,6 +22,15 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 > ```
 >
 > **Honest labels:** asset metadata is `verified_preflight` (pinned public `/v1/tokens` snapshot), mock quotes/prices are deterministic **offline placeholders**, Agent API dry quotes are **read-only dry-run**, and receipts are always **`DRY_RUN_ONLY`** — no live swap, wallet signing or grant token.
+
+## Live deployment (Railway)
+
+| Surface | URL |
+| --- | --- |
+| **Trivium landing page** | https://trivium-production-9d19250e.up.railway.app |
+| **Trivium Console** | https://trivium-production-9d19250e.up.railway.app/console |
+| **Extension download** | https://trivium-production-9d19250e.up.railway.app/downloads/trivium-ext.zip |
+| **Backend API (read-only)** | https://trivium-api-production-ca7307c2.up.railway.app |
 
 ## How This Is Used in Real Life
 
@@ -90,7 +99,7 @@ logs, audit bundles or client JS.
 
 ### AI Wallet Sidecar: landing page, console & Chrome extension
 
-The Next.js app packages the Guard as a cohesive sidecar plugin:
+The Next.js app packages Trivium as a cohesive sidecar plugin:
 
 - **`/` — Landing page:** hero (“The Privacy Firewall for AI Wallets on BNB Chain & NEAR
   Intents”), interactive **Before vs. After** demo (raw prompt vs. Guard-sanitized outbound
@@ -98,7 +107,7 @@ The Next.js app packages the Guard as a cohesive sidecar plugin:
   copyable **cURL / TypeScript / Python** drop-in integration tabs for `POST /api/run`, a
   3-step extension install guide, and the verified proof bar (`101/101` evals · `14/14`
   boundary · `243` tests · redaction `PASS` · `DRY_RUN_ONLY`).
-- **`/console` — Guard Console:** the existing Guard Console with a subtle back link to `/`.
+- **`/console` — Trivium Console:** the full Guard Console with a subtle back link to `/`.
 - **Chrome extension (Manifest V3):** source in `privacy-intents-mvp/extension/`, with
   **BNB Fingerprint** and **Prompt Injection** quick tests, policy profiles
   `strict_paranoid` / `balanced_defi` / `demo_fast`, `ALLOW` / `WARN` / `BLOCK` result
@@ -107,7 +116,7 @@ The Next.js app packages the Guard as a cohesive sidecar plugin:
   bundled. It only reviews prompts — it never signs or submits swaps.
 
 ```bash
-# Build the downloadable archive served at /downloads/confidential-intents-guard-ext.zip
+# Build the downloadable archive served at /downloads/trivium-ext.zip
 cd privacy-intents-mvp && bash scripts/pack_extension.sh
 
 # Run both pieces locally
@@ -118,11 +127,11 @@ cd web-ui && npm install && npm run dev          # Terminal 2: http://localhost:
 **Install the extension unpacked:**
 
 1. Download **Download Chrome Extension (.zip)** from the landing page (or use
-   `privacy-intents-mvp/web-ui/public/downloads/confidential-intents-guard-ext.zip`) and
+   `privacy-intents-mvp/web-ui/public/downloads/trivium-ext.zip`) and
    unzip it so `manifest.json` sits at the folder root.
 2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select
    the unzipped folder.
-3. Point the popup at the running Guard backend (default `http://127.0.0.1:8765`, configurable
+3. Point the popup at the running Trivium backend (default `http://127.0.0.1:8765`, configurable
    via the settings gear), confirm the status pill is online, then click **BNB Fingerprint**
    or **Prompt Injection** to verify `BLOCK` is returned.
 

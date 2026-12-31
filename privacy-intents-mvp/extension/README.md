@@ -1,6 +1,6 @@
-# Confidential Intents Guard — Chrome Extension (Manifest V3)
+# Trivium — Chrome Extension (Manifest V3)
 
-A lightweight browser sidecar for the local Guard backend (`privacy-intents-mvp/web.py`).
+A lightweight browser sidecar for the local Trivium backend (`privacy-intents-mvp/web.py`).
 It sends a natural-language swap prompt to `POST /api/run`, renders the Firewall decision
 (`ALLOW` emerald · `WARN` amber · `BLOCK` rose), shows the sanitized diff summary, and
 offers one-click **Copy Safe Prompt** for the reviewed request. It never signs, submits or
@@ -9,9 +9,9 @@ custodies anything — execution stays **DRY_RUN_ONLY**.
 ## Install (unpacked)
 
 The packaged archive is served by the web console at
-`web-ui/public/downloads/confidential-intents-guard-ext.zip`.
+`web-ui/public/downloads/trivium-ext.zip`.
 
-1. Download and unzip `confidential-intents-guard-ext.zip` into a folder containing
+1. Download and unzip `trivium-ext.zip` into a folder containing
    `manifest.json` at its root.
 2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and
    choose that folder.
@@ -41,5 +41,5 @@ makes plain `fetch` calls to `/readyz` and `/api/run` and renders every response
 ```bash
 cd privacy-intents-mvp
 bash scripts/pack_extension.sh
-# → web-ui/public/downloads/confidential-intents-guard-ext.zip
+# → web-ui/public/downloads/trivium-ext.zip
 ```

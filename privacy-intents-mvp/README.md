@@ -1,6 +1,6 @@
-# 3-Agent Privacy-Aware Intent System & Evaluation Harness
+# Trivium — 3-Agent Privacy-Aware Intent System & Evaluation Harness
 
-A self-contained Python MVP for the **BNB Privacy Hackathon — NEAR Intents:
+**Trivium** is a self-contained Python MVP for the **BNB Privacy Hackathon — NEAR Intents:
 Confidential Intents** track: a three-agent pipeline that turns a
 natural-language swap request into a privacy-screened, policy-guarded intent,
 evaluates solver quotes for fairness and privacy, and produces a clearly labelled
@@ -24,7 +24,7 @@ MVP. There is no live execution or wallet signing.
 
 > *“The LLM proposes, deterministic code disposes.”*
 
-The Guard is a **pre-signing policy and privacy middleware layer** — not a wallet and not a
+Trivium is a **pre-signing policy and privacy middleware layer** — not a wallet and not a
 live execution engine. It sits between an AI agent / operator prompt and a wallet, treasury
 or NEAR Intents Agent API action, returning a structured decision (`ALLOW` / `WARN` /
 `BLOCK`), sanitized intent, quote comparison and `DRY_RUN_ONLY` receipt. **The host system
@@ -35,7 +35,7 @@ issues grant tokens.
 
 1. **AI wallet / DeFi copilot sidecar or plugin**
    Run `web.py` behind the copilot as private middleware and send prompts / JSON intents to
-   `POST /api/run`. The host keeps signing; the Guard enforces fail-closed policy, quarantines
+   `POST /api/run`. The host keeps signing; Trivium enforces fail-closed policy, quarantines
    injected or PII-bearing notes, rounds fingerprintable amounts on `WARN` (with human
    approval), caps slippage, and forces `confidential: true` on Agent API dry-quote requests.
    The copilot receives the reviewed intent and a `DRY_RUN_ONLY` receipt — never a signature.
@@ -179,8 +179,8 @@ For a richer presentation layer, `web-ui/` contains a standalone Next.js (App Ro
 TypeScript + Tailwind app that proxies to `web.py` server-side (same-origin only, no CORS,
 token never sent to the browser): a sidecar landing page at `/` (hero, interactive
 Before/After demo, copyable cURL/TypeScript/Python integration tabs, extension install
-guide, proof bar) and the Guard Console at `/console`. It also serves the packaged Manifest
-V3 Chrome extension at `/downloads/confidential-intents-guard-ext.zip` (source in
+guide, proof bar) and the Trivium Console at `/console`. It also serves the packaged Manifest
+V3 Chrome extension at `/downloads/trivium-ext.zip` (source in
 `extension/`, packed by `scripts/pack_extension.sh`). See [`web-ui/README.md`](web-ui/README.md)
 and [`extension/README.md`](extension/README.md).
 
@@ -195,7 +195,7 @@ cd privacy-intents-mvp && bash scripts/pack_extension.sh
 
 **Install the Chrome extension (unpacked):**
 
-1. Download and unzip `confidential-intents-guard-ext.zip` (from the landing page, or build
+1. Download and unzip `trivium-ext.zip` (from the landing page, or build
    it with `bash scripts/pack_extension.sh`) so `manifest.json` is at the folder root.
 2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and pick
    the unzipped folder.
@@ -630,7 +630,7 @@ privacy-intents-mvp/
 ├── web.py                       # zero-dependency local web UI (dry-run only; --mock / --agent-api)
 ├── extension/                   # Manifest V3 Chrome sidecar (popup.html/css/js, manifest.json, icons)
 ├── scripts/start_prod.sh        # production launcher: web.py --agent-api + Next.js npm run start
-├── scripts/pack_extension.sh    # packs extension/ → web-ui/public/downloads/confidential-intents-guard-ext.zip
+├── scripts/pack_extension.sh    # packs extension/ → web-ui/public/downloads/trivium-ext.zip
 ├── Dockerfile                   # backend + frontend build targets (no secrets baked in)
 ├── docker-compose.yml           # backend + frontend + Caddy reverse proxy (.env mounted at runtime)
 ├── deploy/Caddyfile             # reverse proxy template

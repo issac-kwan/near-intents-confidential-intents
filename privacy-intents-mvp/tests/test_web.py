@@ -600,7 +600,7 @@ class WebHttpTests(unittest.TestCase):
         status, headers, body = self.request("/")
         self.assertEqual(status, 200)
         html = body.decode("utf-8")
-        self.assertIn("Confidential Intents", html)
+        self.assertIn("Trivium", html)
         self.assertIn("textContent", html)
         self.assertNotIn("innerHTML", html)
         self.assertIn("nosniff", headers.get("X-Content-Type-Options", ""))

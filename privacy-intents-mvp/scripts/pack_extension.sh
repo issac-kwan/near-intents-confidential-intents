@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$ROOT/extension"
 OUT_DIR="$ROOT/web-ui/public/downloads"
-OUT_FILE="$OUT_DIR/confidential-intents-guard-ext.zip"
+OUT_FILE="$OUT_DIR/trivium-ext.zip"
 
 for required in manifest.json popup.html popup.css popup.js; do
   if [[ ! -f "$SRC/$required" ]]; then

@@ -142,7 +142,7 @@ export function TopBar({
               </div>
               <div className="min-w-0">
                 <h1 className="truncate text-[15px] font-semibold tracking-tight text-zinc-50 sm:text-base">
-                  Confidential Intents Guard
+                  Trivium
                 </h1>
                 <p className="font-mono text-[10px] tracking-[0.08em] text-zinc-500 uppercase">
                   BNB Privacy Hackathon · NEAR Intents

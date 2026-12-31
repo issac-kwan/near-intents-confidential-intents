@@ -2,7 +2,7 @@
   "name": "confidential-intents-web-ui",
   "version": "1.0.0",
   "private": true,
-  "description": "Production-grade Next.js console for the Confidential Intents Guard Python MVP",
+  "description": "Production-grade Next.js console for Trivium — the privacy firewall for AI wallets",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
