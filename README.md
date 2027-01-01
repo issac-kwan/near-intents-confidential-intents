@@ -37,6 +37,8 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 | **Extension download** | https://trivium-production-9d19250e.up.railway.app/downloads/trivium-ext.zip |
 | **Backend API (read-only + live demo)** | https://trivium-api-production-ca7307c2.up.railway.app |
 
+> **Live demo status (2027-01-01):** the Phase 3 live-swap executor + landing `#live` panel are committed and pushed to `main` (`c1bde9c`), with 283 tests / 101 evals / gate / redaction / fuzz passing locally. Production currently reports `live.enabled: false`, `llm: mock` and `mode_label: LIVE READ-ONLY`: the backend `AGENT_GRANT_TOKEN` is not yet issued, the 1 USDC Base deposit is pending, and Railway deploys are paused on free/trial plans. Dry-run and live read-only flows are unaffected; enablement steps are in [`privacy-intents-mvp/docs/AGENT_API_INTEGRATION.md`](privacy-intents-mvp/docs/AGENT_API_INTEGRATION.md).
+
 ## Production readiness (what is ready today)
 
 | Capability | Status | Evidence |
@@ -140,7 +142,7 @@ The Next.js app packages Trivium as a cohesive sidecar plugin:
   request with amount coarsened, notes stripped, PII redacted and `confidential: true`),
   copyable **cURL / TypeScript / Python** drop-in integration tabs for `POST /api/run`, a
   3-step extension install guide, and the verified proof bar (`101/101` evals · `14/14`
-  boundary · `243` tests · redaction `PASS` · `DRY_RUN_ONLY`).
+  boundary · `283` tests · redaction `PASS` · `DRY_RUN_ONLY`).
 - **`/console` — Trivium Console:** the full Guard Console with a subtle back link to `/`.
 - **Chrome extension (Manifest V3):** source in `privacy-intents-mvp/extension/`, with
   **BNB Fingerprint** and **Prompt Injection** quick tests, policy profiles

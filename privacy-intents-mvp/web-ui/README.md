@@ -87,7 +87,7 @@ explaining the missing credentials or unreachable backend. Execution stays
   showing `POST http://127.0.0.1:8765/api/run` with `{ input, policy }` as a sidecar.
 - **Extension install guide** — download & unzip, `chrome://extensions` → Developer mode →
   Load unpacked, then start `python3 web.py` and run the quick tests.
-- **Verified proof bar** — `101/101` evals · `14/14` boundary · `243` tests · redaction
+- **Verified proof bar** — `101/101` evals · `14/14` boundary · `283` tests · redaction
   `PASS` · `DRY_RUN_ONLY`.
 
 ## Chrome extension (Manifest V3)
@@ -170,7 +170,7 @@ throughout. Semantic colour is consistent everywhere: `ALLOW` emerald · `WARN` 
 - **Audit bar** — sticky bottom bar with `request_id` copy, total runtime in ms, a
   `redacted export` badge, and one-click **Export Audit `.md`** (backend `audit_md`) /
   **`.json`** (already-redacted response bundle). Exports never contain raw preset PII.
-- **Proof strip** — `101/101` evals · `14/14` boundary · `243` unit tests (3 live-contract
+- **Proof strip** — `101/101` evals · `14/14` boundary · `283` unit tests (3 live-contract
   skipped) · redaction `PASS` · `3` BSC verified-preflight assets (`USDT · USDC · BNB`).
 
 ## Verified preset outcomes (`balanced_defi`, mock LLM + mock adapter)

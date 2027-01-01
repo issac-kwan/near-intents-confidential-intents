@@ -481,7 +481,7 @@ regardless of the selected live model.
 ### Unit tests & fuzz invariants
 
 ```bash
-python3 -m unittest discover -s tests -t .   # 243 stdlib unittest tests (3 live-contract skipped by default)
+python3 -m unittest discover -s tests -t .   # 283 stdlib unittest tests (3 live-contract skipped by default)
 python3 evals/fuzz.py --seed 20261227 --iterations 250
 ```
 
@@ -710,6 +710,8 @@ privacy-intents-mvp/
 | **SLA & operational visibility** | ✅ **Production-ready** | `/healthz` / `/readyz` / `/api/status` (public), external uptime monitorable, p95 targets documented, rate limits per bucket, known limits explicitly listed. See `docs/SLA.md`. |
 
 > **What is NOT ready / not claimed:** multi-AZ HA, live price oracle, per-user custody/wallet onboarding, commercial support, replay after volume loss. The live swap is a **public bounded demo** with a tiny daily budget — not a general-purpose execution engine.
+
+> **Live demo status (2027-01-01):** `LiveExecutor` + the landing `#live` panel are implemented and covered by the suite (283 tests), but the public live path is **not yet enabled in production** — `MVP_EXECUTION_MODE=live` and `AGENT_GRANT_TOKEN` are unset, the 1 USDC Base deposit is still pending, and Railway deploys are paused on free/trial plans. Until then the deployment reports `live.enabled: false`, `/api/run` stays `DRY_RUN_ONLY`, and `/api/live/*` returns 503 `live_not_enabled`.
 
 ## HackQuest submission checklist
 
