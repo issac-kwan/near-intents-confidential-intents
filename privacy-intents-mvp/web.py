@@ -60,6 +60,7 @@ from src.audit_store import (
     AuditStoreError,
 )
 from src.exporters import render_audit
+from src.live_execution import LiveExecutor
 from src.llm_client import get_llm_client
 from src.models import Intent
 from src.near_intents_adapter import create_adapter
@@ -394,7 +395,12 @@ class WebApp:
         if self.live_executor is None:
             return {"enabled": False}
         try:
-            return self.live_executor.public_config()
+            cfg = self.live_executor.public_config()
+            if isinstance(cfg, dict):
+                caps = cfg.get("caps")
+                if isinstance(caps, dict):
+                    caps["per_ip_per_minute"] = self.live_rate_limiter.limit
+            return cfg
         except Exception:  # noqa: BLE001 — config must never fail open
             return {"enabled": False, "ready": False, "reasons": ["live_config_error"]}
 
@@ -708,6 +714,10 @@ class WebApp:
                 retry_after = getattr(exc, "retry_after", None)
                 if retry_after:
                     result["_retry_after"] = retry_after
+                audit_ref = getattr(exc, "audit_ref", None)
+                if isinstance(audit_ref, str) and audit_ref:
+                    result["audit_ref"] = audit_ref
+                    result["audit_persisted"] = True
                 return result
             observability.log_event(
                 "live_executor_failed",
@@ -1494,6 +1504,36 @@ def main() -> None:
         sys.exit(2)
 
     try:
+        live_executor = LiveExecutor.from_env(audit_store=audit_store)
+    except ValueError as exc:
+        print(f"Live execution FAILED CLOSED: {exc}", file=sys.stderr)
+        audit_store.close()
+        sys.exit(2)
+    if live_executor.enabled:
+        if web_mode != WEB_MODE_LIVE:
+            print(
+                "Live execution FAILED CLOSED: MVP_EXECUTION_MODE=live requires "
+                "MVP_MODE=live (the Agent API adapter) so dry quotes and live swaps "
+                "use the same verified assets. Set MVP_MODE=live or unset "
+                "MVP_EXECUTION_MODE.",
+                file=sys.stderr,
+            )
+            audit_store.close()
+            sys.exit(2)
+        live_state = live_executor.readiness()
+        if not live_state.get("ready"):
+            reasons = ", ".join(str(reason) for reason in live_state.get("reasons", []))
+            print(
+                "Live execution FAILED CLOSED: /readyz would return 503 "
+                f"({reasons or 'live executor not ready'}). Set NEAR_INTENTS_AGENT_API_KEY, "
+                "AGENT_ID, AGENT_GRANT_TOKEN and a persistent MVP_AUDIT_DB, or unset "
+                "MVP_EXECUTION_MODE for dry-run only.",
+                file=sys.stderr,
+            )
+            audit_store.close()
+            sys.exit(2)
+
+    try:
         app = WebApp(
             adapter=adapter,
             default_profile=args.policy,
@@ -1504,6 +1544,7 @@ def main() -> None:
             auth_token=auth_token,
             audit_store=audit_store,
             audit_retention_days=retention_days,
+            live_executor=live_executor,
         )
     except Exception as exc:  # noqa: BLE001 — startup config must fail closed
         print(f"Failed to initialize web app: {type(exc).__name__}: {exc}", file=sys.stderr)
@@ -1515,6 +1556,7 @@ def main() -> None:
         f"Serving http://{args.host}:{args.port} · mode={mode['mode_label']} · LLM={mode['llm']} · "
         f"adapter_mode={mode['adapter_mode']} · execution_mode={mode['execution_mode']} · "
         f"audit_db={audit_db} (retention {retention_days}d, purged {purged}) · "
+        f"live={'on (capped demo)' if live_executor.enabled else 'off (dry-run only)'} · "
         f"max_workers={app.max_workers} · deadline={app.request_deadline_sec:g}s · "
         f"auth={'on' if app.auth_token else 'off (loopback only)'}"
     )
