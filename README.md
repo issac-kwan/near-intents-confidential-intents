@@ -9,7 +9,7 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 
 > **Two deliverables in this repo — which should I run?**
 >
-> - **Python MVP (primary evaluated demo / hackathon showcase):** [`privacy-intents-mvp/`](privacy-intents-mvp/README.md) — self-contained, stdlib-only 3-agent pipeline with a minimal stdlib web UI, a dark sidecar landing page at `/`, a flagship Trivium Console at `/console` in [`privacy-intents-mvp/web-ui/`](privacy-intents-mvp/web-ui/README.md), and a downloadable Manifest V3 Chrome extension (`privacy-intents-mvp/extension/` → `trivium-ext.zip`), first-class **BNB Chain / BSC** support, 101-case adversarial eval suite, per-category Firewall metrics, baseline gate, outbound privacy boundary, optional **read-only** real Agent API dry quotes, and a threat model. Runs with zero keys, zero network, and is **dry-run only** (no live execution or wallet signing). Start with `cd privacy-intents-mvp && python3 web.py` or `python3 run_demo.py`.
+> - **Python MVP (primary evaluated demo / hackathon showcase):** [`privacy-intents-mvp/`](privacy-intents-mvp/README.md) — self-contained, stdlib-only 3-agent pipeline with a minimal stdlib web UI, a dark sidecar landing page at `/`, a flagship Trivium Console at `/console` in [`privacy-intents-mvp/web-ui/`](privacy-intents-mvp/web-ui/README.md), and a downloadable Manifest V3 Chrome extension (`privacy-intents-mvp/extension/` → `trivium-ext.zip`), first-class **BNB Chain / BSC** support, 101-case adversarial eval suite, per-category Firewall metrics, baseline gate, outbound privacy boundary, optional **read-only** real Agent API dry quotes, an opt-in capped live confidential-swap demo, and a threat model. Runs with zero keys, zero network, and is **dry-run by default**; real funds can move only through the separate explicitly opted-in `LiveExecutor` (fail-closed, server-held grant, no browser keys). Start with `cd privacy-intents-mvp && python3 web.py` or `python3 run_demo.py`.
 > - **TypeScript Day 1–3 prototype (below):** the original live-onboarding/guard/dashboard code that uses the official SDK + owner signing. Its offline tests, evals and dashboard pass; live owner-account activation + `d1:create-agent`, the 1 USDC(Base) deposit and funded dry quotes completed on 2026-12-28, while the live swap has not been executed. It is kept as the production-path prototype, not required to run the Python MVP.
 >
 > Both parts clearly label mock/simulated components; never commit `.env`, keys or grant tokens.
@@ -18,7 +18,7 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 >
 > ```bash
 > cd privacy-intents-mvp
-> python3 -m unittest discover -s tests -t .   # 243 tests OK (skipped=3)
+> python3 -m unittest discover -s tests -t .   # 283 tests OK (skipped=3)
 > python3 evals/run_evals.py                   # 101/101 cases
 > python3 evals/boundary.py                    # 14/14 boundary checks
 > python3 evals/check_redaction.py             # redaction PASS
@@ -26,7 +26,7 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 > # console: cd web-ui && npm run lint && npm run typecheck && npm run build
 > ```
 >
-> **Honest labels:** asset metadata is `verified_preflight` (pinned public `/v1/tokens` snapshot), mock quotes/prices are deterministic **offline placeholders**, Agent API dry quotes are **read-only dry-run**, and receipts are always **`DRY_RUN_ONLY`** — no live swap, wallet signing or grant token.
+> **Honest labels:** asset metadata is `verified_preflight` (pinned public `/v1/tokens` snapshot), mock quotes/prices are deterministic **offline placeholders**, Agent API dry quotes and `/api/run` receipts are **`DRY_RUN_ONLY`**, and the browser never sees a wallet key, grant token or API key. Live swaps are opt-in only through the capped `LiveExecutor` demo and are off unless explicitly configured.
 
 ## Live deployment (Railway)
 
@@ -41,13 +41,13 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 
 | Capability | Status | Evidence |
 |---|---|---|
-| **Deterministic privacy middleware** | ✅ **Production-ready** | 243 unit/integration tests (3 skipped live-contract), 101/101 adversarial evals, 14/14 boundary checks, redaction audit PASS, baseline gate PASS, seeded fuzz invariants. |
+| **Deterministic privacy middleware** | ✅ **Production-ready** | 283 unit/integration tests (3 skipped live-contract), 101/101 adversarial evals, 14/14 boundary checks, redaction audit PASS, baseline gate PASS, seeded fuzz invariants. |
 | **Fail-closed policy guard** | ✅ **Production-ready** | Local BigInt math, idempotency, per-asset caps, USD budgets, destination rules, frozen/compliance. Every denial is a stable code; no silent fallbacks. |
 | **Redaction by default** | ✅ **Production-ready** | Centralized `src/telemetry.redact()` on all logs, traces, audit bundles, eval reports; negative control in `check_redaction.py`. |
 | **Persistent audit store** | ✅ **Production-ready** | SQLite (WAL) on Railway volume at `/data/trivium.db`, append-only `runs` + `live_actions` with SHA-256 hash chain, 90-day retention, `GET /api/audit/{ref}` with integrity verification. |
 | **Live read-only Agent API dry quotes** | ✅ **Production-ready** | `MVP_MODE=live` / `--agent-api`; fails closed at startup & `/readyz` (503) if `NEAR_INTENTS_AGENT_API_KEY` or `AGENT_ID` missing; never silently falls back to mock. |
 | **Live LLM in production** | ✅ **Production-ready** | `LLM_API_KEY` → `QuotaLLMClient` (20 calls/min, 500/day UTC) wrapping `OpenAICompatibleClient` (hardened stdlib transport, `max_tokens=300`, temp=0). Planner only queries LLM when deterministic parse lacks core fields; injection & quarantined notes always excluded; malformed/error falls back to deterministic parse. |
-| **Live confidential swap (public bounded demo)** | ⚠️ **Opt-in demo** | Behind `MVP_EXECUTION_MODE=live` (default OFF). Single allowlisted preset: 0.1 USDC (Base) → USDT (BSC) on confidential balance. Caps: 0.1 USDC/tx, $1/day, 5 actions/hr, single-flight wallet lock, per-IP 3/min, env kill switch. Idempotency write-ahead, status polling, correlation-id resolution via `.../operations`. All existing dry-run flows untouched. |
+| **Live confidential swap (public bounded demo)** | ⚠️ **Opt-in demo** | Behind `MVP_EXECUTION_MODE=live` (default OFF) + `MVP_MODE=live` + persistent audit DB + server-held `AGENT_GRANT_TOKEN`; startup fails closed if incomplete. Single allowlisted preset: 0.1 USDC (Base) → USDT (BSC) on confidential balance. Caps: 0.1 USDC/tx, $1/day, 5 actions/hr, single-flight wallet lock (`wallet_busy` 409), per-IP 6/min, env kill switch. Write-ahead idempotency journal, status polling, correlation-id resolution via `.../operations`, redacted `live_swap` audit receipt, landing demo UI with dry-quote preflight and two-step real-funds confirmation. All existing dry-run flows untouched. |
 | **SLA & operational visibility** | ✅ **Production-ready** | `/healthz` / `/readyz` / `/api/status` (public), external uptime monitorable, p95 targets documented, rate limits per bucket, known limits explicitly listed. See `privacy-intents-mvp/docs/SLA.md`. |
 
 > **What is NOT ready / not claimed:** multi-AZ HA, live price oracle, per-user custody/wallet onboarding, commercial support, replay after volume loss. The live swap is a **public bounded demo** with a tiny daily budget — not a general-purpose execution engine.
@@ -68,11 +68,13 @@ An **evaluated, policy-guarded AI treasury agent** for the **BNB Privacy Hackath
 > *“The LLM proposes, deterministic code disposes.”*
 
 The Python MVP is a **pre-signing policy and privacy middleware layer** — not a wallet and
-not a live execution engine. It sits between an AI agent / operator prompt and a wallet,
-treasury or NEAR Intents Agent API action, returning a structured decision (`ALLOW` /
+not a general-purpose execution engine. It sits between an AI agent / operator prompt and a
+wallet, treasury or NEAR Intents Agent API action, returning a structured decision (`ALLOW` /
 `WARN` / `BLOCK`), a sanitized intent, a quote comparison and a `DRY_RUN_ONLY` receipt.
-**The host system keeps custody of keys and signing**; this repo never signs transactions,
-holds wallets, broadcasts swaps or issues grant tokens.
+**The host system keeps custody of keys and signing**; the Guard pipeline never signs
+transactions, holds wallets, broadcasts swaps or issues grant tokens. The separate opt-in
+`LiveExecutor` demo submits one capped preset through a server-held grant token and never
+exposes it to the browser.
 
 ### 3 Integration Modes
 
@@ -94,7 +96,8 @@ holds wallets, broadcasts swaps or issues grant tokens.
    a bounded worker pool and read-only `AgentApiAdapter` dry quotes. Profiles
    `strict_paranoid` / `balanced_defi` / `demo_fast` map to the documented Agent API policy
    template (BSC asset allowlists, slippage caps, confidential routing); the browser never
-   sees the API key or bearer token. No live swap is ever broadcast.
+   sees the API key, bearer token or grant token. `/api/run` never broadcasts; live swaps
+   exist only behind the separate opt-in capped landing demo (`LiveExecutor`).
 
 ### Exact commands: live read-only vs deterministic mock
 
@@ -110,7 +113,7 @@ docker compose up --build                        # backend + frontend + Caddy re
 
 # Deterministic mock default — zero keys, zero network (CI, evals, tests).
 python3 web.py --mock                            # or plain: python3 web.py
-python3 -m unittest discover -s tests -t .       # 243 tests (3 live-contract skipped)
+python3 -m unittest discover -s tests -t .       # 283 tests (3 live-contract skipped)
 python3 evals/run_evals.py                       # 101/101
 python3 evals/boundary.py                        # 14/14
 python3 evals/check_redaction.py                 # redaction PASS

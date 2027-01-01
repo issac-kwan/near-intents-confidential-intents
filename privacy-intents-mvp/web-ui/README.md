@@ -2,8 +2,9 @@
 
 A production-grade **Next.js (App Router) + TypeScript + Tailwind CSS** front end for
 **Trivium** in `privacy-intents-mvp/`. It runs against the existing
-zero-dependency Python backend (`web.py`) and keeps the **DRY_RUN_ONLY** boundary intact:
-no wallet signing, no live trades, no telemetry or analytics.
+zero-dependency Python backend (`web.py`) and keeps the **DRY_RUN_ONLY** default intact:
+no wallet signing, no browser keys, no telemetry or analytics. Live swaps exist only behind
+the separate, explicitly opt-in, capped `LiveExecutor` demo (off by default, fail-closed).
 
 The app is packaged as an **AI Wallet Sidecar**: a dark landing page at `/` (before/after
 demo, builder drop-in snippets, Chrome extension install guide and proof bar) funnels into
@@ -11,10 +12,14 @@ the Trivium Console at `/console`, and ships a downloadable Manifest V3 Chrome e
 `/downloads/trivium-ext.zip` (`extension/` at the repo root).
 
 The browser only ever talks to this Next.js app on the same origin. Next.js Route Handlers
-proxy `/api/config`, `/api/readyz` and `/api/run` to the Python backend **server-side**, so
-`web.py` needs no wildcard CORS and any auth token stays on the server. It supports both
-the deterministic `MOCK` default and production **live read-only** mode
-(`adapter_mode: "agent_api_dry_run"`, execution always `DRY_RUN_ONLY`).
+proxy `/api/config`, `/api/readyz`, `/api/run`, `/api/status`, `/api/audit/[ref]` and
+`/api/live/{quote,execute,status}` to the Python backend **server-side**, so `web.py`
+needs no wildcard CORS and the auth token, API key and grant token stay on the server.
+It supports the deterministic `MOCK` default and production **live read-only** mode
+(`adapter_mode: "agent_api_dry_run"`, `/api/run` execution always `DRY_RUN_ONLY`). The
+landing page's `#live` panel shows a `DRY_RUN_ONLY` badge unless the backend operator
+explicitly enabled the capped `LiveExecutor` demo, in which case it shows `LIVE` with
+remaining daily budget and hourly actions.
 
 ## Quick start (two terminals)
 
@@ -297,7 +302,7 @@ privacy-intents-mvp/
 
 ```bash
 cd privacy-intents-mvp
-python3 -m unittest discover -s tests -t .   # 243 tests OK (skipped=3)
+python3 -m unittest discover -s tests -t .   # 283 tests OK (skipped=3)
 python3 evals/run_evals.py                   # 101/101
 python3 evals/boundary.py                    # 14/14
 python3 evals/check_redaction.py             # redaction PASS

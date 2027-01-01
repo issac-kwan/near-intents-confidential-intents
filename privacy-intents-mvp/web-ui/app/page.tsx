@@ -25,6 +25,7 @@ import {
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ConsolePreview } from "@/components/landing/ConsolePreview";
 import { FeatureGrid } from "@/components/landing/FeatureGrid";
+import { LiveSwap } from "@/components/landing/LiveSwap";
 import { copyToClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cn";
 
@@ -103,7 +104,7 @@ const PROOF_ITEMS = [
   { value: "14/14", label: "boundary", detail: "privacy + no live submission", tone: "text-success" },
   { value: "243", label: "tests", detail: "3 live-contract skipped", tone: "text-info" },
   { value: "PASS", label: "redaction", detail: "no PII or secrets in artifacts", tone: "text-success" },
-  { value: "DRY_RUN_ONLY", label: "execution", detail: "no signing, no live swaps", tone: "text-info" },
+  { value: "DRY_RUN_ONLY", label: "execution", detail: "dry-run default · opt-in capped live demo", tone: "text-info" },
 ];
 
 const INSTALL_STEPS = [
@@ -133,6 +134,7 @@ const INSTALL_STEPS = [
 const NAV_LINKS = [
   { href: "#product", label: "Product" },
   { href: "#demo", label: "Before / After" },
+  { href: "#live", label: "Live demo" },
   { href: "#integrate", label: "Integrate" },
   { href: "#install", label: "Extension" },
   { href: "#proof", label: "Proof" },
@@ -142,7 +144,7 @@ const INTEGRATION_CARDS = [
   {
     icon: KeyRound,
     title: "Host keeps custody",
-    body: "No keys, no wallet connection and no live swaps. The Guard never signs or broadcasts anything.",
+    body: "No keys and no wallet connection. The Guard pipeline never signs or broadcasts; live swaps exist only in the separate capped demo.",
     tone: "text-accent",
   },
   {
@@ -255,8 +257,8 @@ export default function HomePage() {
                   before any wallet or agent sees them. Returns{" "}
                   <span className="font-medium text-success">ALLOW</span>,{" "}
                   <span className="font-medium text-warning">WARN</span>, or{" "}
-                  <span className="font-medium text-danger">BLOCK</span> — zero key custody,
-                  zero live swaps.
+                  <span className="font-medium text-danger">BLOCK</span> — zero key custody.
+                  Dry-run by default; the optional live demo is capped, opt-in and fail-closed.
                 </p>
               </div>
 
@@ -294,7 +296,7 @@ export default function HomePage() {
             <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 font-mono text-[10px] text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <LockKeyhole className="h-3 w-3 text-accent" aria-hidden="true" />
-                DRY_RUN_ONLY · no wallet signing
+                DRY_RUN_ONLY by default · capped live demo opt-in
               </span>
               <span className="hidden h-3 w-px bg-border-default sm:block" aria-hidden="true" />
               <span>Runs offline with zero keys</span>
@@ -545,6 +547,30 @@ export default function HomePage() {
           </div>
         </section>
 
+        {/* ── Live confidential swap demo ────────────────────────────────── */}
+        <section id="live" className="relative scroll-mt-20 py-20 sm:py-24">
+          <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-6 lg:px-8">
+            <div className="max-w-[760px]">
+              <p className="font-mono text-[11px] font-medium tracking-[0.16em] text-accent uppercase">
+                Opt-in · capped public demo
+              </p>
+              <h2 className="mt-3 text-[32px] leading-[1.04] font-semibold tracking-[-0.03em] text-primary sm:text-[44px]">
+                A real confidential swap, behind a deterministic cap
+              </h2>
+              <p className="mt-4 text-[15px] leading-relaxed text-secondary sm:text-base">
+                When the deployment opts in, one allowlisted route can move real funds: 0.1 USDC
+                on Base to USDT on BSC over NEAR Intents, from the demo agent&apos;s confidential
+                balance. The server holds the grant token, enforces per-swap, daily and hourly
+                caps, serialises swaps through a single-flight wallet lock and journals every
+                attempt with an idempotency key before dispatch. Dry-run only remains the default.
+              </p>
+            </div>
+            <div className="mt-8">
+              <LiveSwap />
+            </div>
+          </div>
+        </section>
+
         {/* ── Builder integration ────────────────────────────────────────── */}
         <section id="integrate" className="relative scroll-mt-20 py-20 sm:py-24">
           <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-6 lg:px-8">
@@ -759,7 +785,7 @@ export default function HomePage() {
                   Verified proof bar · from repo commands
                 </p>
                 <p className="font-mono text-[9.5px] text-muted">
-                  mock prices are offline placeholders · no live execution
+                  pipeline receipts stay DRY_RUN_ONLY · live demo is opt-in and capped
                 </p>
               </div>
 
@@ -824,7 +850,8 @@ export default function HomePage() {
                 </h2>
                 <p className="mx-auto mt-4 max-w-[560px] text-[15px] leading-relaxed text-secondary">
                   Explore the live read-only console, run the five scenario presets, and download
-                  the Chrome sidecar. No keys, no signing, no live swaps.
+                  the Chrome sidecar. Dry-run by default; the live demo is capped and opt-in, and
+                  the browser never holds a key.
                 </p>
                 <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
                   <Link href="/console" className="btn btn-primary focus-ring h-12 px-6 text-[15px]">
@@ -882,7 +909,7 @@ export default function HomePage() {
           </div>
           <div className="flex flex-col gap-2 border-t border-subtle pt-4 font-mono text-[9.5px] text-muted sm:flex-row sm:items-center sm:justify-between">
             <span>BNB Privacy Hackathon · NEAR Intents Confidential Intents</span>
-            <span>No analytics · no wallet signing · DRY_RUN_ONLY</span>
+            <span>No analytics · no browser keys · DRY_RUN_ONLY default</span>
           </div>
         </div>
       </footer>

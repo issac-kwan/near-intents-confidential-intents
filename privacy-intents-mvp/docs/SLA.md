@@ -65,17 +65,20 @@ The live bucket is intentionally tiny: the demo budget is a few swaps per hour.
 
 ## 5. Live Execution (Public Bounded Demo)
 
+Enablement: `MVP_EXECUTION_MODE=live` + `MVP_MODE=live` + persistent `MVP_AUDIT_DB` + `NEAR_INTENTS_AGENT_API_KEY` + `AGENT_ID` + `AGENT_GRANT_TOKEN` (backend env only). Misconfiguration fails startup (exit 2) and `/readyz` (503). All caps are server-side and re-checked under the wallet lock before dispatch.
+
 | Cap | Value | Enforcement |
 |---|---|---|
-| Enabled routes | **Exactly one**: `0.1 USDC (Base) → USDT (BSC)` on the confidential balance | Hard-coded allowlist in `LiveExecutor.presets` |
-| Per-transaction notional | **0.1 USDC** (≈ $0.10) | `notional_usd` from dry quote `spend.amount_usd` |
-| Daily notional budget | **$1.00** | Sum of `notional_usd` for settled actions in UTC day |
-| Actions per hour | **5** | `live_actions` count since `now - 3600s` with status `SUBMITTED`/`SUCCEEDED` |
-| Wallet single-flight | **1** at a time | `wallet_busy` upstream + in-memory lock; no concurrent swaps |
-| Kill switch | `MVP_LIVE_SWAP_ENABLED=0` | Instantly disables `/api/live/quote` and `/api/live/execute` |
-| Idempotency | Write-ahead `live_actions` row with `Idempotency-Key` **before** dispatch | Replay under same key resolves via `.../operations?idempotency_key=`; never re-sends |
+| Enabled routes | **Exactly one**: `0.1 USDC (Base) → USDT (BSC)` on the confidential balance | Hard-coded preset + body whitelist (`origin_asset`, `destination_asset`, `amount`, `confidential`) in `LiveExecutor` |
+| Per-transaction notional | **0.1 USDC** (≈ $0.10) | `notional_usd` from dry quote `spend.amount_usd` (missing price → not executable) |
+| Daily notional budget | **$1.00** | Sum of `notional_usd` for all non-`REFUSED` `live_actions` rows since UTC midnight (`resets_at` = next UTC midnight) |
+| Actions per hour | **5** | Non-`REFUSED` `live_actions` rows created in the rolling last 3600 s |
+| Wallet single-flight | **1** at a time | In-memory non-blocking dispatch lock → 409 `wallet_busy` + `Retry-After: 1`; upstream `wallet_busy` also mapped to 409 |
+| Kill switch | `MVP_LIVE_SWAP_ENABLED=0` | Instantly disables `/api/live/quote`, `/api/live/execute`, `/api/live/status` (`503 LIVE_NOT_ENABLED`) while `/api/run` stays dry-run |
+| Idempotency | Write-ahead `live_actions` row with `Idempotency-Key` + canonical body SHA-256 **before** dispatch | Replay under same key resolves via `.../operations?idempotency_key=` / `/v1/status`; never re-sends. Same key + different body → 409 `idempotency_conflict` |
+| Audit | Redacted `live_swap` bundle appended to `runs` after every outcome (submitted / refused / uncertain) | `audit_ref` + 32-hex fingerprints in responses; full digests in `/api/audit/{ref}` |
 
-**Upstream failures:** `wallet_busy`, `insufficient_balance`, `policy_*_exceeded`, `spend_budget_exceeded` → HTTP 409/429 with `code` and `Retry-After` where the Agent API provides it. `UNCERTAIN` / `NEEDS_REVIEW` → poll via `/api/live/status`.
+**Upstream failures:** `wallet_busy`, `insufficient_balance`, `policy_*_exceeded`, `spend_budget_exceeded` → HTTP 409/429 with `code` and `Retry-After` where the Agent API provides it; pre-admission 4xx refusals mark the row `REFUSED` and release budget. `UNCERTAIN` (lost/5xx response) → 202, poll via `/api/live/status` by correlation id or idempotency key; never resend with a new key. 401/403 upstream auth failures are mapped to 503 `live_auth_failed` without exposing upstream detail.
 
 ---
 
@@ -136,6 +139,7 @@ curl -sf https://trivium-api-production-ca7307c2.up.railway.app/api/status | jq 
 | Date | Version | Notes |
 |---|---|---|
 | 2027-01-01 | 1.0 | Initial SLA for hackathon submission |
+| 2027-01-01 | 1.1 | LiveExecutor documented: single-flight wallet lock, UTC-day/hourly caps, write-ahead idempotency, audit on every outcome |
 
 ---
 

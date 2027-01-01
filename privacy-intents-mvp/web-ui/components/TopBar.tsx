@@ -153,7 +153,7 @@ export function TopBar({
             <StatusBadge
               tone={isLiveReadOnly ? "emerald" : "zinc"}
               dot
-              title={`llm_mode: ${llmMode} · adapter_mode: ${adapterMode} · execution_mode: ${execution} · live execution is never enabled`}
+              title={`llm_mode: ${llmMode} · adapter_mode: ${adapterMode} · execution_mode: ${execution} · /api/run stays DRY_RUN_ONLY; the landing live demo is capped and opt-in`}
             >
               {isLiveReadOnly ? "LIVE READ-ONLY" : "MOCK"}
             </StatusBadge>
@@ -187,7 +187,7 @@ export function TopBar({
             <StatusBadge
               tone="cyan"
               icon={<LockKeyhole className="h-3 w-3" aria-hidden="true" />}
-              title="Execution mode — no live trades, no wallet signing; receipts are DRY_RUN_ONLY"
+              title="Pipeline execution mode — /api/run never signs or submits live trades; receipts are DRY_RUN_ONLY"
             >
               {execution.toUpperCase()}
             </StatusBadge>
@@ -303,7 +303,7 @@ export function TopBar({
             adapter: <span className="text-secondary">{adapterMode}</span>
             <span className="text-muted/60" aria-hidden="true">/</span>
             {isLiveReadOnly
-              ? "Agent API dry quotes (read-only) · no live swaps"
+              ? "Agent API dry quotes (read-only) · live demo opt-in & capped"
               : "mock prices are offline placeholders"}
             <span className="text-muted/60" aria-hidden="true">/</span>
             BSC: <span className="text-secondary">{bscAssetSymbols}</span>

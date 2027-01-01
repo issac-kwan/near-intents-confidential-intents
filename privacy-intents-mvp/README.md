@@ -13,7 +13,10 @@ Everything runs out of the box with **zero dependencies and zero API keys**
 (mock LLM + mock NEAR Intents adapter). A real OpenAI-compatible LLM and the
 real NEAR Intents Agent API can be enabled via `.env` — the Agent API adapter is
 **read-only dry quotes only**, and `submit_intent()` is always dry-run in this
-MVP. There is no live execution or wallet signing.
+MVP. The pipeline is **dry-run only by default**; real funds can move only
+through the separate, explicitly opt-in `LiveExecutor` capped demo
+(`MVP_EXECUTION_MODE=live`, off by default, fail-closed). No wallet key ever
+enters the browser or this repo.
 
 > The repository root contains an earlier TypeScript Day 1–3 Agent API
 > prototype (live onboarding scripts + local dashboard). This `privacy-intents-mvp/`
@@ -25,11 +28,12 @@ MVP. There is no live execution or wallet signing.
 > *“The LLM proposes, deterministic code disposes.”*
 
 Trivium is a **pre-signing policy and privacy middleware layer** — not a wallet and not a
-live execution engine. It sits between an AI agent / operator prompt and a wallet, treasury
-or NEAR Intents Agent API action, returning a structured decision (`ALLOW` / `WARN` /
-`BLOCK`), sanitized intent, quote comparison and `DRY_RUN_ONLY` receipt. **The host system
-keeps custody of keys and signing**; this MVP never signs transactions, broadcasts swaps or
-issues grant tokens.
+general-purpose live execution engine. It sits between an AI agent / operator prompt and a
+wallet, treasury or NEAR Intents Agent API action, returning a structured decision (`ALLOW` /
+`WARN` / `BLOCK`), sanitized intent, quote comparison and `DRY_RUN_ONLY` receipt. **The host
+system keeps custody of keys and signing**; the Guard pipeline never signs transactions,
+broadcasts swaps or issues grant tokens. The separate opt-in `LiveExecutor` demo submits one
+capped preset through a server-held grant token and never exposes it to the browser.
 
 ### 3 Integration Modes
 
@@ -51,7 +55,8 @@ issues grant tokens.
    a bounded worker pool and read-only `AgentApiAdapter` dry quotes. Profiles
    `strict_paranoid` / `balanced_defi` / `demo_fast` map to the documented Agent API policy
    template (BSC asset allowlists, slippage caps, confidential routing); the browser never
-   sees the API key or bearer token. No live swap is ever broadcast.
+   sees the API key, bearer token or grant token. `/api/run` never broadcasts; live swaps
+   exist only behind the separate opt-in capped landing demo (`LiveExecutor`).
 
 ### Exact commands: live read-only vs deterministic mock
 
@@ -67,7 +72,7 @@ docker compose up --build                        # backend + frontend + Caddy re
 
 # Deterministic mock default — zero keys, zero network (CI, evals, tests).
 python3 web.py --mock                            # or plain: python3 web.py
-python3 -m unittest discover -s tests -t .       # 243 tests (3 live-contract skipped)
+python3 -m unittest discover -s tests -t .       # 283 tests (3 live-contract skipped)
 python3 evals/run_evals.py                       # 101/101
 python3 evals/boundary.py                        # 14/14
 python3 evals/check_redaction.py                 # redaction PASS
@@ -94,7 +99,7 @@ python3 evals/run_evals.py              # 101-case deterministic eval suite → 
 python3 evals/check_redaction.py        # telemetry audit: no PII/secrets in any artifact
 python3 evals/gate.py                   # baseline regression gate (PASS required)
 python3 evals/fuzz.py                   # seeded property/fuzz invariants (250 iterations × 5 suites)
-python3 -m unittest discover -s tests -t .   # 243 unit/integration tests (3 live-contract skipped by default)
+python3 -m unittest discover -s tests -t .   # 283 unit/integration tests (3 live-contract skipped by default)
 python3 evals/benchmark.py              # offline latency benchmark (--live for opt-in dry quotes)
 python3 evals/compare_models.py         # multi-model scoreboard (mock + configured providers)
 ```
@@ -165,7 +170,8 @@ python3 web.py --host 0.0.0.0 --auth-token "$MVP_WEB_AUTH_TOKEN"   # off-loopbac
   call.
 - Security posture: binds to loopback by default, serves no external assets,
   strict CSP / `nosniff` / no framing, JSON-only POSTs with a 64 KiB body cap,
-  and never enables live execution. Binding off-loopback **fails closed unless**
+  and live execution is off by default (opt-in only via `LiveExecutor`, which
+  fails closed if misconfigured). Binding off-loopback **fails closed unless**
   `--auth-token` or `MVP_WEB_AUTH_TOKEN` is set; `/api/config` and `/api/run`
   then require `Authorization: Bearer <token>` or `X-API-Token`. Requests are
   rate-limited per client IP (`--rate-limit`, default 120/min; `429` +
@@ -261,7 +267,9 @@ User input (natural language OR JSON payload)
 - **Adapters** — `MockNearIntentsAdapter` (`src/near_intents_adapter.py`) is
   deterministic and default. `AgentApiAdapter` (`src/agent_api_adapter.py`) is
   an optional read-only real Agent API dry-quote adapter (see below). Both
-  return a clearly labelled dry-run submission receipt; no live swap is possible.
+  return a clearly labelled dry-run submission receipt; `/api/run` and
+  `submit_intent()` never submit live. The separate opt-in `LiveExecutor`
+  (`src/live_execution.py`) handles the capped web demo path only.
   Mock quotes and receipts carry `from_chain` / `to_chain` / `route` metadata
   with `verification: "mock"` (and `receipt["chain"] == "mock"`); Agent API dry
   quotes/receipts carry the same chain metadata with
@@ -663,7 +671,7 @@ privacy-intents-mvp/
 │   ├── compare_models.py        # multi-model scoreboard → model_comparison.json
 │   ├── benchmark.py             # latency benchmark: mock default + opt-in live dry quotes
 │   └── report.json / model_comparison.json   # generated (redacted, dry-run labels)
-├── tests/                       # stdlib unittest suite (243 tests; incl. test_bsc_support.py + fixtures/agent_api)
+├── tests/                       # stdlib unittest suite (283 tests; incl. test_bsc_support.py, test_live_execution.py + fixtures/agent_api)
 └── exports/
     └── sample_audit.md          # one committed sanitized sample bundle
 ```
@@ -681,22 +689,24 @@ privacy-intents-mvp/
   `create_adapter("agent_api")`. Only dry quotes and public metadata are called;
   `submit_intent()` remains a labelled dry-run receipt and never touches the
   network.
-- **Live execution/wallet signing:** intentionally **out of scope** for this
-  Python MVP. Adding it would require an explicit new adapter plus funding,
-  signing, idempotency and a separate threat/eval review; it must never become
-  a hidden flag on top of the dry-run flow.
+- **Live execution/wallet signing:** the pipeline stays dry-run; live swaps
+  exist only through the separate opt-in `LiveExecutor` (`MVP_EXECUTION_MODE=live`)
+  which uses a server-held grant token, one hard-coded preset, tiny caps, a
+  single-flight lock, write-ahead idempotency and redacted audit. It never
+  signs locally and never becomes a hidden flag on the dry-run flow. See
+  `docs/AGENT_API_INTEGRATION.md` and `docs/SLA.md`.
 
 ## Production readiness (what is ready today)
 
 | Capability | Status | Evidence |
 |---|---|---|
-| **Deterministic privacy middleware** | ✅ **Production-ready** | 243 unit/integration tests (3 skipped live-contract), 101/101 adversarial evals, 14/14 boundary checks, redaction audit PASS, baseline gate PASS, seeded fuzz invariants. |
+| **Deterministic privacy middleware** | ✅ **Production-ready** | 283 unit/integration tests (3 skipped live-contract), 101/101 adversarial evals, 14/14 boundary checks, redaction audit PASS, baseline gate PASS, seeded fuzz invariants. |
 | **Fail-closed policy guard** | ✅ **Production-ready** | Local BigInt math, idempotency, per-asset caps, USD budgets, destination rules, frozen/compliance. Every denial is a stable code; no silent fallbacks. |
 | **Redaction by default** | ✅ **Production-ready** | Centralized `src.telemetry.redact()` on all logs, traces, audit bundles, eval reports; negative control in `evals/check_redaction.py`. |
 | **Persistent audit store** | ✅ **Production-ready** | SQLite (WAL) on Railway volume at `/data/trivium.db`, append-only `runs` + `live_actions` with SHA-256 hash chain, 90-day retention, `GET /api/audit/{ref}` with integrity verification. |
 | **Live read-only Agent API dry quotes** | ✅ **Production-ready** | `MVP_MODE=live` / `--agent-api`; fails closed at startup & `/readyz` (503) if `NEAR_INTENTS_AGENT_API_KEY` or `AGENT_ID` missing; never silently falls back to mock. |
 | **Live LLM in production** | ✅ **Production-ready** | `LLM_API_KEY` → `QuotaLLMClient` (20 calls/min, 500/day UTC) wrapping `OpenAICompatibleClient` (hardened stdlib transport, `max_tokens=300`, temp=0). Planner only queries LLM when deterministic parse lacks core fields; injection & quarantined notes always excluded; malformed/error falls back to deterministic parse. |
-| **Live confidential swap (public bounded demo)** | ⚠️ **Opt-in demo** | Behind `MVP_EXECUTION_MODE=live` (default OFF). Single allowlisted preset: 0.1 USDC (Base) → USDT (BSC) on confidential balance. Caps: 0.1 USDC/tx, $1/day, 5 actions/hr, single-flight wallet lock, per-IP 3/min, env kill switch. Idempotency write-ahead, status polling, correlation-id resolution via `.../operations`. All existing dry-run flows untouched. |
+| **Live confidential swap (public bounded demo)** | ⚠️ **Opt-in demo** | Behind `MVP_EXECUTION_MODE=live` (default OFF) + `MVP_MODE=live` + persistent audit DB + server-held `AGENT_GRANT_TOKEN`; startup fails closed if incomplete. Single allowlisted preset: 0.1 USDC (Base) → USDT (BSC) on confidential balance. Caps: 0.1 USDC/tx, $1/day, 5 actions/hr, single-flight wallet lock (`wallet_busy` 409), per-IP 6/min, env kill switch. Write-ahead idempotency journal, status polling, correlation-id resolution via `.../operations`, redacted `live_swap` audit receipt, landing demo UI with dry-quote preflight and two-step real-funds confirmation. All existing dry-run flows untouched. |
 | **SLA & operational visibility** | ✅ **Production-ready** | `/healthz` / `/readyz` / `/api/status` (public), external uptime monitorable, p95 targets documented, rate limits per bucket, known limits explicitly listed. See `docs/SLA.md`. |
 
 > **What is NOT ready / not claimed:** multi-AZ HA, live price oracle, per-user custody/wallet onboarding, commercial support, replay after volume loss. The live swap is a **public bounded demo** with a tiny daily budget — not a general-purpose execution engine.

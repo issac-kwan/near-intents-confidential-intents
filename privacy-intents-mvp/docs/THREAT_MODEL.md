@@ -20,16 +20,20 @@ root.
 
 ### Non-goals (today)
 
-- Custody of funds, wallet signing, seed phrase handling, or live swaps. The
-  Python MVP is **dry-run only** (`execution_mode = "dry_run_only"`), including
-  the real Agent API adapter.
+- Custody of funds or seed phrase handling in the browser, the Guard pipeline
+  or the Agent API adapter. `/api/run` and `submit_intent()` are **dry-run
+  only** (`execution_mode = "dry_run_only"`). Real funds can move only through
+  the separate, explicitly opt-in `LiveExecutor` (`MVP_EXECUTION_MODE=live`)
+  for one allowlisted preset, with a server-held grant token, tiny server-side
+  caps, a single-flight wallet lock, write-ahead idempotency journal, audit and
+  a kill switch. It is disabled by default and fails closed when misconfigured.
 - On-chain anonymity guarantees. The system reduces what your own tooling sends
   out; it does not make a public-chain transaction unlinkable by itself.
 - KYC/AML compliance workflows or production multi-user authentication.
-- A production hardened public web deployment. The web UI binds to loopback by
-  default and is single-process. Put an authenticating reverse proxy and TLS in
-  front of it before any shared deployment, and add CSRF protection if it is
-  ever exposed beyond localhost.
+- A production hardened public web deployment. The local web UI binds to
+  loopback and is single-process; the hosted Railway demo runs behind its
+  platform TLS with bearer auth on private endpoints. Add CSRF protection
+  before exposing the backend beyond the trusted Next.js proxy.
 
 ## Protected assets
 
@@ -63,6 +67,19 @@ Validator
   │       confidential=true, dry=true — nothing else
   │       X-API-Key only on authenticated endpoints; no grant token
   └──► Dry-run receipt only (never a live submission)
+
+Separate opt-in live demo path (not reachable from the Guard pipeline):
+
+Browser ──► Next.js proxy ──► POST /api/live/{quote,execute}, GET /api/live/status
+  │  never sees API key, grant token, agent id or asset ids
+  ▼
+LiveExecutor (MVP_EXECUTION_MODE=live, kill switch MVP_LIVE_SWAP_ENABLED=0)
+  ├──► Dry quote: POST /v1/agents/{id}/swap   (dry=true, X-API-Key only)
+  └──► Live swap: POST /v1/agents/{id}/swap   (4-key body, X-API-Key +
+       X-Grant-Token + Idempotency-Key) after write-ahead live_actions row;
+       ～4xx refusal → REFUSED + audit; 5xx/lost response → UNCERTAIN and
+       resolve via GET /v1/agents/{id}/operations?idempotency_key=... /
+       GET /v1/status?correlation_id=... (never a blind resend)
 ```
 
 Trust boundaries:
@@ -95,9 +112,11 @@ Trust boundaries:
 | Identifying exact amounts / metadata fingerprints | Firewall flags amount precision + recurring/round-trip metadata; sanitizer rounds to profile decimals; boundary cases assert atomic rounded amount and no raw precise string on the wire | F-cases, B03/B04 |
 | Over-paying / malicious quotes / honeypots | Validator thresholds, privacy floor, reference-price sanity check (optional), tie-breaking, fail-closed parsing, `reject_all` never submits | `tests/test_validator.py`, V01–V18 |
 | Malformed or refusing Agent API responses | `AgentApiAdapter` raises `AgentApiError`; Validator catches and rejects all quotes; no submission | `tests/test_agent_api_adapter.py`, B09–B11 |
-| Secret leakage in logs, errors, reports, exports | Central redaction + 13-category negative control; generic adapter error messages; API key only in `X-API-Key`; no grant token use | `evals/check_redaction.py`, `tests/test_telemetry.py` |
+| Secret leakage in logs, errors, reports, exports | Central redaction + 13-category negative control; generic adapter error messages; API key only in `X-API-Key`; grant token only in the live-path header, never in responses/logs/audit/DB | `evals/check_redaction.py`, `tests/test_telemetry.py`, `tests/test_live_execution.py` |
 | Redirect exfiltration of `X-API-Key` | Custom opener refuses all redirects; `UrllibTransport` returns non-200 and adapter fails closed | `tests/test_outbound_boundary.py::RedirectSafetyTests` |
-| Unsafe live execution | Mock adapter default; Agent API adapter has no live submit code path; `submit_intent()` returns a labelled `DRY_RUN_ONLY` receipt; UI/CLI show mode labels | `tests/test_adapter.py`, `tests/test_agent_api_adapter.py`, `tests/test_pipeline.py` |
+| Unsafe live execution | Mock adapter default; `/api/run` and `submit_intent()` never submit live; live swaps only through the separate opt-in `LiveExecutor` with one hard-coded preset, server-held grant, per-tx/daily/hourly caps, single-flight wallet lock, kill switch and fail-closed readiness | `tests/test_adapter.py`, `tests/test_agent_api_adapter.py`, `tests/test_pipeline.py`, `tests/test_live_execution.py` |
+| Double-spend / blind replay after lost live response | Write-ahead `live_actions` row with canonical body hash + `Idempotency-Key` commits before dispatch; replay never re-sends, resolves via `operations?idempotency_key=` / `/v1/status`; lost responses become `UNCERTAIN` (HTTP 202) and are never retried with a new key | `tests/test_live_execution.py`, `tests/test_audit_store.py` |
+| Live budget/rate abuse by a public visitor | Server-side notional caps (0.1 USD/tx, $1 UTC-day, 5 actions/hour, REFUSED rows release budget), single-flight wallet lock, per-IP live rate limit (6/min), prompt-free browser whitelist and env kill switch | `tests/test_live_execution.py`, `tests/test_web.py` |
 | Policy/profile drift | Policy-as-code profiles in `config/policies.json`; eval gate is profile- and LLM-mode-scoped; documented Agent API policy mapping validated for schema/profile parity | `evals/gate.py`, `tests/test_config.py`, `tests/test_policy_mapping.py` |
 | Determinism / eval gaming regression | Structural suite validation, must_flag/must_not_flag/must_reject/must_accept assertions, seeded fuzz invariants, baseline counts cannot shrink | `evals/run_evals.py`, `evals/fuzz.py`, `tests/test_eval_integrity.py`, `tests/test_gate.py` |
 
@@ -118,8 +137,16 @@ Trust boundaries:
   (`network`/`whoami`/`tokens`) was verified live on 2026-12-27, and on
   2026-12-28 after a 1 USDC(Base) deposit a live 0.1 USDC → BNB dry quote
   (explicit 1% slippage) was accepted and produced a `DRY_RUN_ONLY` receipt.
-  Live funded execution/signing is deliberately out of scope for this MVP.
-- **The web UI is local/single-process.** Global policy selection is serialized
+  Funded live swaps are available only through the opt-in public demo executor
+  (`MVP_EXECUTION_MODE=live`) and remain off until the operator funds the agent,
+  issues the grant token and enables the environment variables. The demo budget
+  is intentionally tiny (≈10 swaps/day at 0.1 USDC each); treat a funded grant
+  as a public faucet and monitor `/api/status`, `live_actions` and the audit log.
+- **The public live demo is single-agent and capped.** The grant token lives
+  only in the backend server environment; the single-flight lock is in-process
+  per backend replica, so do not scale the backend horizontally without a shared
+  wallet lock. Upstream wallet/policy checks remain the final authority.
+- **The local web UI is single-process.** Global policy selection is serialized
   by an in-process lock; it is not a multi-tenant server. Do not bind it to a
   public interface without authentication, TLS and CSRF protection.
 - **Profile mapping is documentation-only.** `config/agent_api_policy_mapping.json`
@@ -131,6 +158,13 @@ Trust boundaries:
 - Keep `.env` gitignored; never commit API keys or owner keys.
 - Run with the default mock adapter unless you explicitly need read-only Agent
   API dry quotes (`--agent-api` / `NEAR_INTENTS_ADAPTER=agent_api`).
+- Live swaps are opt-in only: set `MVP_EXECUTION_MODE=live` together with
+  `MVP_MODE=live`, persistent `MVP_AUDIT_DB`, `NEAR_INTENTS_AGENT_API_KEY`,
+  `AGENT_ID` and `AGENT_GRANT_TOKEN`. Keep `MVP_LIVE_SWAP_ENABLED=0` as the
+  emergency kill switch. Never enable live mode with an in-memory audit DB.
+- Keep `MVP_WEB_AUTH_TOKEN` set on the Railway backend so `/api/config`,
+  `/api/audit/*`, `/api/live/*` (except public `/api/status`) require the
+  server-side Next.js proxy; the browser never receives the bearer token.
 - Run the verification suite before sharing artifacts: unit tests, eval suite,
   redaction audit, baseline gate and fuzz invariants (see README quick start).
 - Do not expose `web.py` publicly without an authenticating proxy and TLS.

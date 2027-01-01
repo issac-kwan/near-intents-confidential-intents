@@ -1,9 +1,12 @@
-# Read-Only NEAR Agent API Integration & Policy Mapping
+# NEAR Agent API Integration & Policy Mapping
 
 The Python MVP defaults to the deterministic mock adapter. The optional
 `AgentApiAdapter` (`src/agent_api_adapter.py`) performs **read-only metadata
 requests and dry-run swap quotes** against the real NEAR Intents Agent API. It
 never submits a live swap, never funds an account, and never signs anything.
+Funded swaps exist only in the separate, explicitly opt-in `LiveExecutor`
+(`src/live_execution.py`, disabled by default) described below; `/api/run` and
+the Guard pipeline never reach it.
 
 ## Endpoints used
 
@@ -115,6 +118,69 @@ assets, non-atomic limits, non-swap actions, `confidential: false`, a
 non-empty destination list, malformed budgets or negative timelocks (see
 `tests/test_policy_mapping.py`).
 
+## Opt-in live confidential swap demo (`LiveExecutor`)
+
+`src/live_execution.py` is the only Python module that can move real funds. It
+is off by default and fails closed.
+
+**Enablement (all required):**
+
+| Variable | Purpose |
+| --- | --- |
+| `MVP_EXECUTION_MODE=live` | Explicit opt-in; any value other than `dry_run_only` / `live` fails startup (exit 2). |
+| `MVP_MODE=live` | Live swaps require the Agent API adapter mode (`--agent-api`). |
+| `NEAR_INTENTS_AGENT_API_KEY`, `AGENT_ID` | Existing live read-only credentials. |
+| `AGENT_GRANT_TOKEN` | Owner-issued grant token (`ngt_…`); backend server env only, never client, logs, responses, DB or audit bundles. |
+| Persistent `MVP_AUDIT_DB` | `:memory:` fails readiness (`audit_store_not_persistent`); default Railway volume `/data/trivium.db`. |
+| `MVP_LIVE_SWAP_ENABLED` | Kill switch: `0`/`false`/`off`/`no` disables live endpoints while keeping the server up. |
+| `MVP_LIVE_MAX_TX_USD` (0.1), `MVP_LIVE_DAILY_BUDGET_USD` (1.0), `MVP_LIVE_MAX_ACTIONS_PER_HOUR` (5), `MVP_LIVE_QUOTE_TTL_SEC` (120) | Optional tightening knobs; malformed or non-positive values fail startup. |
+
+`/readyz` returns 503 when live mode is enabled but misconfigured; `main()`
+prints `Live execution FAILED CLOSED: …` (reasons such as
+`grant_token_missing`) and exits 2. With live disabled, `/api/live/*` returns
+503 `LIVE_NOT_ENABLED` and all dry-run behavior is unchanged.
+
+**Endpoints and contract:**
+
+| Method | Path | Auth | Notes |
+| --- | --- | --- | --- |
+| POST | `/api/live/quote` | Bearer (Next proxy) | Body `{preset_id?}` (single allowlisted preset). Calls upstream dry quote with `X-API-Key` only, never the grant token. |
+| POST | `/api/live/execute` | Bearer (Next proxy) | Body `{quote_id, confirm: true, idempotency_key?}`. Requires an unexpired executable quote, explicit confirmation and all local caps. |
+| GET | `/api/live/status` | Bearer (Next proxy) | Query `correlation_id` or `idempotency_key`; reads upstream `GET /v1/status?correlation_id=…&wait_ms=2000` with `X-API-Key` only. |
+
+- **Route:** exactly `0.1 USDC (Base) → USDT (BSC)` on the confidential balance
+  (`confidential: true`). The outbound live body has exactly four keys
+  (`origin_asset`, `destination_asset`, `amount`, `confidential`) — no `dry`,
+  no `notes`. Dry quote bodies add only `dry: true`.
+- **Caps:** 0.1 USD/tx, $1.00 UTC-day notional, 5 actions/hour (all rows except
+  `REFUSED` count, including `UNCERTAIN`), single-flight wallet lock (409
+  `wallet_busy` with `Retry-After`), per-IP rate limit (default 6/min).
+- **Idempotency:** client key pattern `[A-Za-z0-9._:-]{8,128}` (auto-generated
+  `live-<24 hex>` if omitted). A write-ahead `live_actions` row with the
+  canonical body SHA-256 commits **before** dispatch. Replaying the same key
+  never re-sends the live body: it resolves via
+  `GET /v1/agents/{id}/operations?idempotency_key=…` and
+  `GET /v1/status?correlation_id=…`. Same key + different body → 409
+  `idempotency_conflict`.
+- **Outcomes:** 202 `StatusResponse` on upstream accept; 4xx upstream refusal
+  marks the row `REFUSED` (releases budget), persists a redacted audit bundle and
+  maps the error (409/429 preserved with `Retry-After`; 401/403 mapped to 503
+  `live_auth_failed` without surfacing upstream auth detail). 5xx/timeout/lost
+  response resolves through operations lookup, otherwise returns 202 with
+  `status: "UNCERTAIN"` and `correlation_id: null` — poll by idempotency key,
+  never resend with a new key.
+- **Sanitized responses:** no API key, grant token, agent id, asset ids, raw
+  upstream details or wallet addresses. Responses carry 128-bit audit
+  fingerprints (`audit_ref` + 32-hex `audit_sha256`/`audit_entry_hash`), with
+  full digests in `GET /api/audit/{ref}`.
+
+**Landing UI:** `web-ui/components/landing/LiveSwap.tsx` shows the badge
+(`DRY_RUN_ONLY` default / `LIVE`), caps and remaining budget, dry-quote
+warnings, a two-step real-funds confirmation, progress timeline, correlation
+id/idempotency key and the persisted audit receipt. Next.js routes
+`/api/live/{quote,execute,status}`, `/api/status` and `/api/audit/[ref]` proxy
+to the backend with a server-side whitelist of forwarded fields.
+
 ## Live verification status
 
 - **Verified live (2026-12-27):** the read-only preflight against
@@ -137,5 +203,11 @@ non-empty destination list, malformed budgets or negative timelocks (see
   certificate verification.
 - A clean confidential dry quote carries no solver-level privacy score; the
   adapter maps it to 5/5 privacy rating only after all fail-closed checks pass.
-- The API is experimental mainnet-only beta with no testnet; never attempt
-  funded actions from this MVP.
+- **Live funded swap status:** the grant token has not yet been issued and the
+  live `LiveExecutor` swap has not yet been executed; the code path is covered
+  by `tests/test_live_execution.py` with a fake transport. Once the agent is
+  funded and `AGENT_GRANT_TOKEN` is issued (owner-signed policy tightened to
+  the demo caps), a single 0.1 USDC(Base) → USDT(BSC) smoke swap can be enabled
+  with the tiny budget and kill switch described above.
+- The API is experimental mainnet-only beta with no testnet; never enable live
+  mode with a larger budget or broader policy than the capped demo.
